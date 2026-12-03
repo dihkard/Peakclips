@@ -814,6 +814,23 @@ class LiveSessionRunner:
                     "status": "ready",
                 },
             )
+            try:
+                import social_publisher
+                pub_res = social_publisher.handle_job_auto_publish(
+                    f"live_{self.session_id}",
+                    live_clip={
+                        **(updated or {}),
+                        "filename": out_name,
+                        "file_path": out_path,
+                        "url": video_url,
+                        "hook_text": review.get("viral_hook_text") or "",
+                        "description": review.get("context_summary") or "",
+                    },
+                )
+                if pub_res.get("enabled"):
+                    self._emit_event({"type": "clip_auto_published", "clip_id": clip_id, "queued": pub_res.get("queued", 0)})
+            except Exception as _live_pub_exc:
+                log.warning("Live clip auto-publish hook failed: %s", _live_pub_exc)
             self._emit_event({"type": "clip_ready", "clip": updated})
         except Exception as exc:
             failed = peakclips_db.update_live_clip(clip_id, {"status": "failed", "why": str(exc)})

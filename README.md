@@ -57,6 +57,7 @@ Unlike naive silence splitters, Peakclips aligns three signal layers before cutt
 - **Face-Tracked Reframing (`YOLOv8` + `MediaPipe`)**: Smoothly tracks active speakers, stacks dual speakers for podcasts, and anchors word-synced ASS subtitles along clean visual seams.
 - **Multi-Provider AI Routing (`ai_router.py`)**: Run completely locally with **Ollama** and `faster-whisper`, or route across **Gemini**, **OpenRouter**, **Groq**, **OpenAI**, and **Anthropic Claude** with persistent SQLite configuration (`output/peakclips.db`).
 - **Peakclips Studio (`#app`) & Publishing**: Source/program monitors, segment recutting, thumbnail generation, voice dubbing, and scheduled export workflows.
+- **Auto Publish & Multi-Engine Social Distribution (`social_accounts.py`, `social_publisher.py`, `viral_copy.py`)**: Automatically generate scroll-stopping 3-second hooks, SEO YouTube Shorts titles/tags, platform-native captions, and hashtags, then auto-publish or stagger via smart queues across **Postiz** (`gitroomhq/postiz-app` Public API v1 / optional Docker sidecar), **Native Direct OAuth2** (YouTube, TikTok, Instagram, Threads, X, LinkedIn), **Instant Channels** (Bluesky ATProto, Discord Webhooks, Telegram Bots, HMAC Webhooks), or **Upload-Post**.
 - **Headless CLI (`cli/`) & MCP (`mcp_server.py`)**: Script batch jobs from the terminal or connect AI coding agents directly over HTTP/stdio MCP.
 
 ---
@@ -66,8 +67,11 @@ Unlike naive silence splitters, Peakclips aligns three signal layers before cutt
 ```text
 Peakclips/
 ├── app.py                 # FastAPI backend, worker queue & API endpoints
-├── peakclips_api.py       # Multimodal workbench & live preview API routes
-├── peakclips_db.py        # Thread-safe SQLite store (profiles, sessions, AI keys)
+├── peakclips_api.py       # Multimodal workbench, live studio & auto-publish API routes
+├── peakclips_db.py        # Thread-safe SQLite store (profiles, sessions, queues & AI keys)
+├── viral_copy.py          # AI + offline viral hooks, SEO titles, captions & # tags
+├── social_accounts.py     # Postiz Public API v1, Direct OAuth2 & Instant social connectors
+├── social_publisher.py    # Persistent SQLite scheduler & post-render auto-publish worker
 ├── intelligence/          # Audio z-score, Twitch/Kick chat velocity & context engine
 ├── ai_router.py           # Unified routing across Ollama, Gemini, OpenRouter, Groq & Claude
 ├── reframe_v2.py          # MediaPipe + YOLOv8 face-tracked 9:16 / 1:1 / 16:9 reframing
@@ -91,6 +95,16 @@ docker compose up -d
 ```
 
 Open `http://localhost:5175/` for the web UI (`http://localhost:8000` for the FastAPI backend).
+
+### Optional Postiz Self-Hosted Social Bridge
+
+To launch the optional self-hosted [Postiz](https://github.com/gitroomhq/postiz-app) social publishing stack alongside Peakclips:
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d
+```
+
+Open Postiz on `http://localhost:4007`, copy your Public API Key from **Settings -> Public API**, and paste it inside Peakclips under **Auto Publish -> Connections & Guides**. Zero extra containers are required if using Peakclips' built-in Bluesky, Discord, Telegram, Webhook, Direct OAuth2, or Upload-Post connectors.
 
 > **Persistence & Windows Docker Notes:**
 > - API keys configured in **Settings -> AI Hub** (or Quick Setup / Social Integrations) are saved directly to `./output/peakclips.db` inside the mounted volume, persisting across browser reloads and container restarts.

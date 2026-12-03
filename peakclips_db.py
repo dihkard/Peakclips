@@ -124,6 +124,54 @@ CREATE TABLE IF NOT EXISTS ai_settings (
     value_json TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS social_connections (
+    id TEXT PRIMARY KEY,
+    engine TEXT NOT NULL,
+    platform TEXT NOT NULL,
+    account_name TEXT NOT NULL DEFAULT '',
+    handle TEXT NOT NULL DEFAULT '',
+    avatar_url TEXT NOT NULL DEFAULT '',
+    external_id TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'connected',
+    credentials_json TEXT NOT NULL DEFAULT '{}',
+    meta_json TEXT NOT NULL DEFAULT '{}',
+    expires_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_connections_engine_platform
+    ON social_connections (engine, platform);
+
+CREATE TABLE IF NOT EXISTS publish_queue (
+    post_id TEXT PRIMARY KEY,
+    job_id TEXT NOT NULL DEFAULT '',
+    clip_index INTEGER NOT NULL DEFAULT 0,
+    clip_title TEXT NOT NULL DEFAULT '',
+    video_path TEXT NOT NULL DEFAULT '',
+    connection_id TEXT NOT NULL DEFAULT '',
+    engine TEXT NOT NULL DEFAULT 'direct',
+    platform TEXT NOT NULL DEFAULT '',
+    mode TEXT NOT NULL DEFAULT 'now',
+    scheduled_at TEXT NOT NULL DEFAULT '',
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    status TEXT NOT NULL DEFAULT 'queued',
+    viral_copy_json TEXT NOT NULL DEFAULT '{}',
+    post_url TEXT NOT NULL DEFAULT '',
+    external_post_id TEXT NOT NULL DEFAULT '',
+    attempts INTEGER NOT NULL DEFAULT 0,
+    error TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    published_at TEXT NOT NULL DEFAULT ''
+);
+
+CREATE INDEX IF NOT EXISTS idx_publish_queue_status_sched
+    ON publish_queue (status, scheduled_at ASC);
+
+CREATE INDEX IF NOT EXISTS idx_publish_queue_created
+    ON publish_queue (created_at DESC);
 """
 
 
@@ -795,3 +843,368 @@ def get_all_ai_settings(db_path: Optional[str] = None) -> Dict[str, Any]:
     with get_connection(db_path) as conn:
         rows = conn.execute("SELECT key, value_json FROM ai_settings").fetchall()
     return {row["key"]: _json_loads(row["value_json"], None) for row in rows}
+
+
+# ---------------------------------------------------------------------------
+# Social Connections & Auto-Publish Queue
+# ---------------------------------------------------------------------------
+
+
+def _row_to_social_connection(row: sqlite3.Row, *, include_secrets: bool = False) -> Dict[str, Any]:
+    item = {
+        "id": row["id"],
+        "engine": row["engine"],
+        "platform": row["platform"],
+        "account_name": row["account_name"],
+        "handle": row["handle"],
+        "avatar_url": row["avatar_url"],
+        "external_id": row["external_id"],
+        "status": row["status"],
+        "meta": _json_loads(row["meta_json"], {}),
+        "expires_at": row["expires_at"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+    if include_secrets:
+        item["credentials"] = _json_loads(row["credentials_json"], {})
+    return item
+
+
+def upsert_social_connection(
+    payload: Dict[str, Any],
+    *,
+    connection_id: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    now = utc_now_iso()
+    cid = (connection_id or payload.get("id") or f"conn_{uuid.uuid4().hex[:12]}").strip()
+    existing = get_social_connection(cid, include_secrets=True, db_path=db_path)
+    creds = payload.get("credentials")
+    if creds is None and existing:
+        creds = existing.get("credentials") or {}
+    meta = payload.get("meta")
+    if meta is None and existing:
+        meta = existing.get("meta") or {}
+
+    created_at = existing["created_at"] if existing else now
+    engine = str(payload.get("engine") or (existing["engine"] if existing else "direct")).strip().lower()
+    platform = str(payload.get("platform") or (existing["platform"] if existing else "")).strip().lower()
+    account_name = str(payload.get("account_name") if payload.get("account_name") is not None else (existing["account_name"] if existing else ""))
+    handle = str(payload.get("handle") if payload.get("handle") is not None else (existing["handle"] if existing else ""))
+    avatar_url = str(payload.get("avatar_url") if payload.get("avatar_url") is not None else (existing["avatar_url"] if existing else ""))
+    external_id = str(payload.get("external_id") if payload.get("external_id") is not None else (existing["external_id"] if existing else ""))
+    status = str(payload.get("status") or (existing["status"] if existing else "connected")).strip().lower()
+    expires_at = str(payload.get("expires_at") if payload.get("expires_at") is not None else (existing["expires_at"] if existing else ""))
+
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO social_connections (
+                id, engine, platform, account_name, handle, avatar_url,
+                external_id, status, credentials_json, meta_json, expires_at,
+                created_at, updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                engine = excluded.engine,
+                platform = excluded.platform,
+                account_name = excluded.account_name,
+                handle = excluded.handle,
+                avatar_url = excluded.avatar_url,
+                external_id = excluded.external_id,
+                status = excluded.status,
+                credentials_json = excluded.credentials_json,
+                meta_json = excluded.meta_json,
+                expires_at = excluded.expires_at,
+                updated_at = excluded.updated_at
+            """,
+            (
+                cid, engine, platform, account_name, handle, avatar_url,
+                external_id, status, _json_dumps(creds, {}), _json_dumps(meta, {}),
+                expires_at, created_at, now,
+            ),
+        )
+    return get_social_connection(cid, include_secrets=False, db_path=db_path) or {}
+
+
+def get_social_connection(
+    connection_id: str,
+    *,
+    include_secrets: bool = False,
+    db_path: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    with get_connection(db_path) as conn:
+        row = conn.execute(
+            "SELECT * FROM social_connections WHERE id = ?",
+            (connection_id,),
+        ).fetchone()
+    return _row_to_social_connection(row, include_secrets=include_secrets) if row else None
+
+
+def list_social_connections(
+    *,
+    engine: Optional[str] = None,
+    platform: Optional[str] = None,
+    include_secrets: bool = False,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    clauses: List[str] = []
+    params: List[Any] = []
+    if engine:
+        clauses.append("engine = ?")
+        params.append(engine.strip().lower())
+    if platform:
+        clauses.append("platform = ?")
+        params.append(platform.strip().lower())
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT * FROM social_connections {where} ORDER BY updated_at DESC",
+            tuple(params),
+        ).fetchall()
+    return [_row_to_social_connection(r, include_secrets=include_secrets) for r in rows]
+
+
+def delete_social_connection(connection_id: str, db_path: Optional[str] = None) -> bool:
+    with get_connection(db_path) as conn:
+        cur = conn.execute("DELETE FROM social_connections WHERE id = ?", (connection_id,))
+        return cur.rowcount > 0
+
+
+def _parse_iso_utc(raw: Optional[str]) -> Optional[datetime]:
+    val = str(raw or "").strip()
+    if not val:
+        return None
+    try:
+        dt = datetime.fromisoformat(val.replace("Z", "+00:00"))
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _row_to_publish_post(row: sqlite3.Row) -> Dict[str, Any]:
+    vc = _json_loads(row["viral_copy_json"], {})
+    if not isinstance(vc, dict):
+        vc = {}
+    meta = vc.get("meta") if isinstance(vc.get("meta"), dict) else {}
+    if row["post_url"] and not meta.get("post_url"):
+        meta = {**meta, "post_url": row["post_url"]}
+    vp = row["video_path"] or ""
+    return {
+        "id": row["post_id"],
+        "post_id": row["post_id"],
+        "job_id": row["job_id"],
+        "clip_index": row["clip_index"],
+        "clip_title": row["clip_title"],
+        "title": row["clip_title"],
+        "clip_filename": vc.get("clip_filename") or (os.path.basename(vp) if vp else ""),
+        "clip_path": vp,
+        "video_path": vp,
+        "clip_url": vc.get("clip_url") or "",
+        "connection_id": row["connection_id"],
+        "engine": row["engine"],
+        "platform": row["platform"],
+        "mode": row["mode"],
+        "scheduled_at": row["scheduled_at"],
+        "timezone": row["timezone"],
+        "status": row["status"],
+        "caption": vc.get("caption") or "",
+        "tags": vc.get("tags") or [],
+        "hook_text": vc.get("hook_text") or "",
+        "viral_copy": vc,
+        "meta": meta,
+        "post_url": row["post_url"],
+        "remote_post_id": row["external_post_id"],
+        "external_post_id": row["external_post_id"],
+        "attempts": row["attempts"],
+        "last_error": row["error"],
+        "error": row["error"],
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+        "published_at": row["published_at"],
+    }
+
+
+def _build_viral_copy_blob(payload: Dict[str, Any], existing_vc: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+    vc = dict(existing_vc or {})
+    if isinstance(payload.get("viral_copy"), dict):
+        vc.update(payload["viral_copy"])
+    for key in ("caption", "tags", "hook_text", "clip_filename", "clip_url", "meta"):
+        if key in payload and payload[key] is not None:
+            vc[key] = payload[key]
+    return vc
+
+
+def enqueue_publish_post(
+    payload: Dict[str, Any],
+    *,
+    post_id: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    now = utc_now_iso()
+    pid = (post_id or payload.get("id") or payload.get("post_id") or f"pub_{uuid.uuid4().hex[:12]}").strip()
+    sched = payload.get("scheduled_at")
+    scheduled_at = str(sched) if sched else ""
+    clip_title = str(payload.get("title") if payload.get("title") is not None else (payload.get("clip_title") or ""))
+    video_path = str(payload.get("clip_path") if payload.get("clip_path") is not None else (payload.get("video_path") or ""))
+    meta_dict = payload.get("meta") if isinstance(payload.get("meta"), dict) else {}
+    mode = str(payload.get("mode") or meta_dict.get("mode") or "now")
+    vc = _build_viral_copy_blob(payload)
+    post_url = str(payload.get("post_url") or meta_dict.get("post_url") or "")
+    ext_id = str(payload.get("remote_post_id") or payload.get("external_post_id") or "")
+    err = str(payload.get("last_error") or payload.get("error") or "")
+
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            INSERT INTO publish_queue (
+                post_id, job_id, clip_index, clip_title, video_path,
+                connection_id, engine, platform, mode, scheduled_at,
+                timezone, status, viral_copy_json, post_url, external_post_id,
+                attempts, error, created_at, updated_at, published_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                pid,
+                str(payload.get("job_id") or ""),
+                int(payload.get("clip_index") or 0),
+                clip_title,
+                video_path,
+                str(payload.get("connection_id") or ""),
+                str(payload.get("engine") or "direct"),
+                str(payload.get("platform") or ""),
+                mode,
+                scheduled_at,
+                str(payload.get("timezone") or "UTC"),
+                str(payload.get("status") or "queued"),
+                _json_dumps(vc, {}),
+                post_url,
+                ext_id,
+                int(payload.get("attempts") or 0),
+                err,
+                now,
+                now,
+                str(payload.get("published_at") or ""),
+            ),
+        )
+    return get_publish_post(pid, db_path=db_path) or {}
+
+
+def get_publish_post(post_id: str, db_path: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    with get_connection(db_path) as conn:
+        row = conn.execute("SELECT * FROM publish_queue WHERE post_id = ?", (post_id,)).fetchone()
+    return _row_to_publish_post(row) if row else None
+
+
+def update_publish_post(
+    post_id: str,
+    updates: Dict[str, Any],
+    db_path: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
+    existing = get_publish_post(post_id, db_path=db_path)
+    if not existing:
+        return None
+    merged = {**existing, **updates}
+    clip_title = str(
+        updates["title"]
+        if "title" in updates
+        else merged.get("clip_title") or merged.get("title") or ""
+    )
+    meta_val = updates.get("meta") if isinstance(updates.get("meta"), dict) else merged.get("meta")
+    post_url = str(
+        updates.get("post_url")
+        if "post_url" in updates
+        else (meta_val.get("post_url") if isinstance(meta_val, dict) and meta_val.get("post_url") else merged.get("post_url") or "")
+    )
+    ext_id = str(
+        updates["remote_post_id"]
+        if "remote_post_id" in updates
+        else (updates["external_post_id"] if "external_post_id" in updates else merged.get("external_post_id") or "")
+    )
+    err = str(
+        updates["last_error"]
+        if "last_error" in updates
+        else (updates["error"] if "error" in updates else merged.get("error") or "")
+    )
+    sched = updates["scheduled_at"] if "scheduled_at" in updates else merged.get("scheduled_at")
+    vc = _build_viral_copy_blob(updates, existing.get("viral_copy") if isinstance(existing.get("viral_copy"), dict) else {})
+    with get_connection(db_path) as conn:
+        conn.execute(
+            """
+            UPDATE publish_queue
+            SET clip_title = ?, scheduled_at = ?, timezone = ?, status = ?,
+                viral_copy_json = ?, post_url = ?, external_post_id = ?,
+                attempts = ?, error = ?, updated_at = ?, published_at = ?
+            WHERE post_id = ?
+            """,
+            (
+                clip_title,
+                str(sched) if sched else "",
+                str(merged.get("timezone") or "UTC"),
+                str(merged.get("status") or "queued"),
+                _json_dumps(vc, {}),
+                post_url,
+                ext_id,
+                int(merged.get("attempts") or 0),
+                err,
+                utc_now_iso(),
+                str(merged.get("published_at") or ""),
+                post_id,
+            ),
+        )
+    return get_publish_post(post_id, db_path=db_path)
+
+
+def list_publish_posts(
+    *,
+    status: Optional[str] = None,
+    job_id: Optional[str] = None,
+    limit: int = 100,
+    db_path: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    clauses: List[str] = []
+    params: List[Any] = []
+    if status:
+        clauses.append("status = ?")
+        params.append(status.strip().lower())
+    if job_id:
+        clauses.append("job_id = ?")
+        params.append(job_id.strip())
+    where = ("WHERE " + " AND ".join(clauses)) if clauses else ""
+    params.append(max(1, min(int(limit), 500)))
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            f"SELECT * FROM publish_queue {where} ORDER BY created_at DESC LIMIT ?",
+            tuple(params),
+        ).fetchall()
+    return [_row_to_publish_post(r) for r in rows]
+
+
+def list_due_publish_posts(now_iso: Optional[str] = None, *, limit: int = 20, db_path: Optional[str] = None) -> List[Dict[str, Any]]:
+    cutoff_dt = _parse_iso_utc(now_iso) or datetime.now(timezone.utc)
+    with get_connection(db_path) as conn:
+        rows = conn.execute(
+            """
+            SELECT * FROM publish_queue
+            WHERE status IN ('queued', 'scheduled') AND mode != 'draft'
+            ORDER BY scheduled_at ASC, created_at ASC
+            """
+        ).fetchall()
+    due: List[Dict[str, Any]] = []
+    for row in rows:
+        item = _row_to_publish_post(row)
+        sched_dt = _parse_iso_utc(item.get("scheduled_at"))
+        if sched_dt is None or sched_dt <= cutoff_dt:
+            due.append(item)
+            if len(due) >= max(1, min(int(limit), 100)):
+                break
+    return due
+
+
+def delete_publish_post(post_id: str, db_path: Optional[str] = None) -> bool:
+    with get_connection(db_path) as conn:
+        cur = conn.execute("DELETE FROM publish_queue WHERE post_id = ?", (post_id,))
+        return cur.rowcount > 0

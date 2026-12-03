@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Upload, Sparkles, Youtube, Instagram, Twitch, Share2, ChevronDown, Check, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Loader2, Download, Menu, Lock, Rocket, Radio, BrainCircuit } from 'lucide-react';
+import { Upload, Sparkles, Youtube, Instagram, Twitch, Share2, ChevronDown, Check, LayoutDashboard, Settings, Plus, History, X, Terminal, Shield, LayoutGrid, Image, Globe, RotateCcw, Calendar, AlertTriangle, Bot, Users, Smartphone, ExternalLink, Copy, CheckCircle2, Loader2, Download, Menu, Lock, Rocket, Radio, BrainCircuit, Send } from 'lucide-react';
 import PeakclipsLogo from './components/PeakclipsLogo';
 import AIHubSettings from './components/AIHubSettings';
+import AutoPublishTab from './components/AutoPublishTab';
 import LiveStudioTab from './components/LiveStudioTab';
 import ContextProfilesTab from './components/ContextProfilesTab';
 import LocalHistoryTab from './components/LocalHistoryTab';
@@ -1150,9 +1151,30 @@ function App() {
   // connect page's return URL). Read once per hash change, then the query is
   // dropped so a reload does not keep forcing the tab.
   const [autopilotConnected, setAutopilotConnected] = useState(null); // connect outcome, see lib/connectReturn.js
+  const [publishConnections, setPublishConnections] = useState([]);
+  const [publishJustConnected, setPublishJustConnected] = useState('');
+
   useEffect(() => {
-    const DEEP_LINK_TABS = ['autopilot', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts', 'live', 'profiles', 'local-history', 'ugc-gallery', 'ai-agent'];
+    apiJson('/api/publish/accounts')
+      .then((d) => setPublishConnections(d.connections || []))
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    const DEEP_LINK_TABS = ['autopilot', 'publish', 'history', 'settings', 'thumbnails', 'dashboard', 'saasshorts', 'live', 'profiles', 'local-history', 'ugc-gallery', 'ai-agent'];
     const apply = () => {
+      const sp = new URLSearchParams(window.location.search || '');
+      const connPlat = sp.get('connected');
+      if (connPlat && connPlat !== '1') {
+        setPublishJustConnected(connPlat);
+        setActiveTab('publish');
+        try {
+          sp.delete('connected');
+          sp.delete('account');
+          const qs = sp.toString();
+          window.history.replaceState(null, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash || '#app'}`);
+        } catch (_) { /* ignore */ }
+      }
       const hash = window.location.hash || '';
       if (!hash.startsWith('#app?')) return;
       const params = new URLSearchParams(hash.slice(5));
@@ -1366,6 +1388,7 @@ function App() {
         fetch_live_chat: data.fetchLiveChat || null,
         ai_provider: data.aiProvider || null,
         ai_preset: data.aiPreset || null,
+        auto_publish: data.autoPublish ? JSON.stringify(data.autoPublish) : null,
       };
 
       if (data.type === 'url') {
@@ -1552,6 +1575,7 @@ function App() {
   const rawNavItems = [
     { id: 'dashboard', group: 'Capture', icon: LayoutDashboard, label: 'Clip Generator', short: 'Clips', primary: true },
     ...(!billingEnabled && liveEngineEnabled ? [{ id: 'live', group: 'Capture', icon: Radio, label: 'Live Studio', short: 'Live', isNew: true, primary: true }] : []),
+    { id: 'publish', group: 'Capture', icon: Send, label: 'Auto Publish', short: 'Publish', isNew: true, primary: true },
     ...(billingEnabled ? [{ id: 'autopilot', group: 'Capture', icon: Rocket, label: 'Autopilot', short: 'Autopilot', isNew: true }] : []),
     ...(!billingEnabled ? [{ id: 'profiles', group: 'Intelligence', icon: BrainCircuit, label: 'Creator Profiles', short: 'Profiles' }] : []),
     { id: 'ai-agent', group: 'Intelligence', icon: Bot, label: 'AI Agent', short: 'Agent', byok: true },
@@ -2436,6 +2460,16 @@ function App() {
             </div>
           )}
 
+          {/* View: Auto Publish Studio */}
+          {activeTab === 'publish' && (
+            <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
+              <AutoPublishTab
+                justConnectedPlatform={publishJustConnected}
+                onConnectionsUpdated={setPublishConnections}
+              />
+            </div>
+          )}
+
           {/* View: Creator Profiles */}
           {activeTab === 'profiles' && !billingEnabled && (
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
@@ -2544,7 +2578,12 @@ function App() {
                     </div>
                   </div>
 
-                  <MediaInput onProcess={handleProcess} isProcessing={status === 'processing'} />
+                  <MediaInput
+                    onProcess={handleProcess}
+                    isProcessing={status === 'processing'}
+                    publishConnections={publishConnections}
+                    onOpenPublishTab={() => goToTab('publish')}
+                  />
 
                   <div className="flex flex-wrap items-center gap-6 text-[#9898a1] text-xs pt-0.5">
                     <span className="flex items-center gap-2"><Youtube size={16} strokeWidth={1.5} /> YouTube</span>
@@ -2924,6 +2963,8 @@ function App() {
                           onPlay={(time) => handleClipPlay(time)}
                           onPause={handleClipPause}
                           onBulkSubtitle={handleBulkSubtitles}
+                          publishConnections={publishConnections}
+                          onOpenPublishTab={() => goToTab('publish')}
                           clipCount={results.clips.length}
                           bulkProgress={bulkSub}
                         />

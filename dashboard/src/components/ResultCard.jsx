@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Download, Share2, AlertCircle, Loader2, Copy, Check, Wand2, Type, Calendar, Languages, FileText, Link2, Scissors, Crosshair, Sparkles } from 'lucide-react';
 import { getApiUrl } from '../config';
-import { apiFetch, QuotaError, openQuotaWall } from '../lib/api';
+import { apiFetch, apiJson, QuotaError, openQuotaWall } from '../lib/api';
 import { platformOptions as buildPlatformOptions, defaultPlatformFlags, flagsFromList } from '../lib/socialPlatforms';
 import { track } from '../lib/analytics';
 import SubtitleModal from './SubtitleModal';
@@ -78,7 +78,7 @@ function formatDuration(clip) {
     return `${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')}`;
 }
 
-export default function ResultCard({ clip, index, jobId, durable, uploadPostKey, uploadPostConfigured = false, uploadUserId, geminiApiKey, geminiConfigured = false, elevenLabsKey, elevenLabsConfigured = false, isManaged, onPlay, onPause, onBulkSubtitle, clipCount = 1, bulkProgress, initialState = null, onStateChange, connectedPlatforms = null, onConnectSocials, onEditClip = null, onReframeClip = null, onModeChanged = null, onUpgrade = null }) {
+export default function ResultCard({ clip, index, jobId, durable, uploadPostKey, uploadPostConfigured = false, uploadUserId, geminiApiKey, geminiConfigured = false, elevenLabsKey, elevenLabsConfigured = false, isManaged, onPlay, onPause, onBulkSubtitle, clipCount = 1, bulkProgress, initialState = null, onStateChange, connectedPlatforms = null, onConnectSocials, publishConnections = [], onOpenPublishTab = null, onEditClip = null, onReframeClip = null, onModeChanged = null, onUpgrade = null }) {
     const [showModal, setShowModal] = useState(false);
     // The "why" line is clamped to two lines so cards in a row stay level;
     // when it overflows, a hover (desktop) or tap (touch) shows the whole
@@ -265,6 +265,14 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const [posting, setPosting] = useState(false);
     const [postResult, setPostResult] = useState(null);
     const [copied, setCopied] = useState(null);
+    const [viralPack, setViralPack] = useState(clip.viral_pack || null);
+    const [generatingCopy, setGeneratingCopy] = useState(false);
+    const [localPublishConns, setLocalPublishConns] = useState([]);
+    const [selectedConnIds, setSelectedConnIds] = useState([]);
+    const [publishMode, setPublishMode] = useState('now');
+
+    const unifiedAccounts = (localPublishConns.length > 0 ? localPublishConns : publishConnections) || [];
+    const hasUnifiedAccounts = unifiedAccounts.length > 0;
 
     const handleCopy = async (field, text) => {
         try {
@@ -367,7 +375,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     // Which platforms the selected profile actually has linked. `null` means
     // unknown (profile list not loaded) — in that case nothing is gated.
     const knownConnections = Array.isArray(connectedPlatforms);
-    const noAccountsConnected = knownConnections && connectedPlatforms.length === 0;
+    const noAccountsConnected = !hasUnifiedAccounts && knownConnections && connectedPlatforms.length === 0;
     const platformOptions = knownConnections
         ? PLATFORM_OPTIONS.map((o) => (connectedPlatforms.includes(o.value) ? o : { ...o, disabled: true, hint: 'not connected' }))
         : PLATFORM_OPTIONS;
@@ -375,17 +383,55 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
     const handleConnectAccounts = () => {
         setShowModal(false);
         if (onConnectSocials) onConnectSocials();
+        else if (onOpenPublishTab) onOpenPublishTab();
         else window.open('https://app.upload-post.com', '_blank', 'noopener');
+    };
+
+    const handleGenerateViralCopy = async () => {
+        setGeneratingCopy(true);
+        try {
+            const res = await apiJson('/api/publish/generate-copy', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    job_id: jobId || '',
+                    filename: clip.filename || '',
+                    clip,
+                    use_ai: true,
+                }),
+            });
+            const pack = res.viral_pack || null;
+            if (pack) {
+                setViralPack(pack);
+                if (pack.youtube_title) setPostTitle(pack.youtube_title);
+                if (pack.tiktok_caption || pack.youtube_description) {
+                    setPostDescription(pack.tiktok_caption || pack.youtube_description);
+                }
+            }
+        } catch (err) {
+            setPostResult({ success: false, msg: err?.message || 'Failed to generate viral copy.' });
+        } finally {
+            setGeneratingCopy(false);
+        }
     };
 
     // Initialize/Reset form when modal opens
     useEffect(() => {
         if (showModal) {
-            setPostTitle(clip.video_title_for_youtube_short || "Viral Short");
-            setPostDescription(clip.video_description_for_instagram || clip.video_description_for_tiktok || "");
+            setPostTitle(viralPack?.youtube_title || clip.video_title_for_youtube_short || "Viral Short");
+            setPostDescription(viralPack?.tiktok_caption || clip.video_description_for_instagram || clip.video_description_for_tiktok || "");
             setIsScheduling(false);
             setScheduleDate("");
             setPostResult(null);
+            apiJson('/api/publish/accounts')
+                .then((d) => {
+                    const list = d.connections || [];
+                    setLocalPublishConns(list);
+                    if (list.length > 0 && selectedConnIds.length === 0) {
+                        setSelectedConnIds(list.filter((c) => c.status === 'connected').map((c) => c.id));
+                    }
+                })
+                .catch(() => {});
             // Only preselect platforms the profile can actually publish to.
             if (knownConnections) {
                 setPlatforms(flagsFromList(connectedPlatforms));
@@ -768,12 +814,64 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
         }
     };
 
-    // Managed (cloud plan/trial) users post with the server-side key — no BYOK needed
-    const canPost = isManaged || ((Boolean(uploadPostKey) || uploadPostConfigured) && uploadUserId);
+    // Managed (cloud plan/trial) users post with the server-side key — no BYOK needed,
+    // or any self-hosted user with linked Postiz / Direct / Upload-Post connections.
+    const legacyCanPost = isManaged || ((Boolean(uploadPostKey) || uploadPostConfigured) && uploadUserId);
+    const canPost = hasUnifiedAccounts || legacyCanPost;
 
     const handlePost = async () => {
-        if (!canPost) {
-            setPostResult({ success: false, msg: "Missing API Key or User ID." });
+        if (hasUnifiedAccounts && selectedConnIds.length > 0) {
+            if (isScheduling && !scheduleDate) {
+                setPostResult({ success: false, msg: "Select a schedule date and time." });
+                return;
+            }
+            setPosting(true);
+            setPostResult(null);
+            try {
+                const effMode = isScheduling ? 'schedule' : publishMode;
+                const res = await apiJson('/api/publish/queue', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        job_id: jobId || '',
+                        clip_filename: clip.filename || '',
+                        clip,
+                        connection_ids: selectedConnIds,
+                        mode: effMode,
+                        scheduled_at: isScheduling && scheduleDate ? new Date(scheduleDate).toISOString() : null,
+                        viral_pack: viralPack,
+                        title: postTitle,
+                        caption: postDescription,
+                    }),
+                });
+                const posts = res.posts || [];
+                const okCount = posts.filter((p) => p.status === 'published' || p.status === 'scheduled' || p.status === 'draft').length;
+                const failPosts = posts.filter((p) => p.status === 'failed');
+                if (failPosts.length === 0) {
+                    setPostResult({
+                        success: true,
+                        msg: effMode === 'schedule' || effMode === 'smart_queue'
+                            ? `Queued ${okCount} scheduled post(s) cleanly.`
+                            : effMode === 'draft'
+                                ? `Saved ${okCount} draft(s) cleanly.`
+                                : `Published cleanly to ${okCount} connected channel(s).`,
+                    });
+                } else {
+                    setPostResult({
+                        success: okCount > 0,
+                        msg: `${okCount} succeeded, ${failPosts.length} failed: ${failPosts[0].last_error || 'Check Auto Publish Queue'}`,
+                    });
+                }
+            } catch (err) {
+                setPostResult({ success: false, msg: err?.message || "Failed to publish via connected channels." });
+            } finally {
+                setPosting(false);
+            }
+            return;
+        }
+
+        if (!legacyCanPost) {
+            setPostResult({ success: false, msg: "Connect a social account in Auto Publish -> Connections first." });
             return;
         }
 
@@ -1237,10 +1335,42 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 isOpen={showDescModal}
                 onClose={() => setShowDescModal(false)}
                 eyebrow="Generated copy"
-                title="Descriptions"
+                title="Descriptions & Viral Hooks"
                 size="md"
             >
                 <div className="space-y-4">
+                    <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.06]">
+                        <span className="text-xs text-[#9898a1]">
+                            Generate platform-native hooks, titles, captions &amp; # tags powered by Peakclips AI.
+                        </span>
+                        <button
+                            type="button"
+                            disabled={generatingCopy}
+                            onClick={handleGenerateViralCopy}
+                            className="px-3 py-1.5 rounded-lg text-xs font-medium bg-brass/20 hover:bg-brass/30 border border-brass/40 text-brass inline-flex items-center gap-1.5 shrink-0"
+                        >
+                            {generatingCopy ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                            {generatingCopy ? 'Generating…' : 'Generate Viral Pack'}
+                        </button>
+                    </div>
+                    {viralPack && (
+                        <div className="p-3 rounded-[10px] bg-white/[0.025] border border-brass/30 space-y-2 text-xs">
+                            <div className="flex items-center justify-between">
+                                <span className="font-mono text-[11px] uppercase text-brass">3s Opening Hook</span>
+                                <button type="button" onClick={() => handleCopy('vp_hook', viralPack.hook_text)} className="text-[11px] text-[#9898a1] hover:text-white inline-flex items-center gap-1">
+                                    {copied === 'vp_hook' ? <Check size={11} className="text-emerald-400" /> : <Copy size={11} />}
+                                    {copied === 'vp_hook' ? 'Copied' : 'Copy'}
+                                </button>
+                            </div>
+                            <div className="text-[#ededed] font-medium">{viralPack.hook_text}</div>
+                            <div className="text-[11px] text-[#9898a1]">
+                                Title: <span className="text-[#ededed]">{viralPack.youtube_title}</span>
+                            </div>
+                            <div className="text-[11px] text-brass/90">
+                                {(viralPack.hashtags || []).join(' ')}
+                            </div>
+                        </div>
+                    )}
                     <div>
                         <div className="flex items-center justify-between gap-2 mb-1.5">
                             <label className="text-xs font-medium text-[#a1a1aa]">YouTube title</label>
@@ -1285,9 +1415,9 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 title="Post clip"
                 size="md"
                 footer={
-                    noAccountsConnected ? (
+                    (noAccountsConnected || !canPost) ? (
                         <button type="button" onClick={handleConnectAccounts} className="btn-primary rounded-[8px] w-full">
-                            <Link2 size={16} strokeWidth={1.5} /> Connect accounts
+                            <Link2 size={16} strokeWidth={1.5} /> Connect accounts in Auto Publish
                         </button>
                     ) : (
                         <button
@@ -1302,9 +1432,16 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 }
             >
                 {!canPost && (
-                    <div className="mb-4 px-3 py-2 rounded-[8px] text-xs text-[#c98a3b] bg-[#c98a3b]/10 border border-[#c98a3b]/25 flex items-start gap-2">
-                        <AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />
-                        <div>Configure an API key in Settings first</div>
+                    <div className="mb-4 px-3 py-2 rounded-[8px] text-xs text-[#c98a3b] bg-[#c98a3b]/10 border border-[#c98a3b]/25 flex items-start justify-between gap-2">
+                        <div className="flex items-start gap-2">
+                            <AlertCircle size={16} strokeWidth={1.5} className="mt-0.5 shrink-0" />
+                            <div>Connect a social account in Auto Publish (Postiz, Bluesky, Discord, Telegram, YouTube OAuth) or configure Upload-Post first.</div>
+                        </div>
+                        {onOpenPublishTab && (
+                            <button type="button" onClick={() => { setShowModal(false); onOpenPublishTab(); }} className="underline shrink-0 font-medium">
+                                Open →
+                            </button>
+                        )}
                     </div>
                 )}
 
@@ -1318,9 +1455,64 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 {platforms.tiktok && <TikTokDraftNotice />}
 
                 <div className="space-y-4">
+                    {hasUnifiedAccounts && (
+                        <div className="p-3 rounded-[10px] bg-white/[0.025] border border-white/[0.08] space-y-2.5">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-medium text-[#ededed]">Connected Channels</span>
+                                <select
+                                    value={publishMode}
+                                    onChange={(e) => {
+                                        setPublishMode(e.target.value);
+                                        setIsScheduling(e.target.value === 'schedule');
+                                    }}
+                                    className="input-field text-[11px] py-1 px-2"
+                                >
+                                    <option value="now">Publish Now</option>
+                                    <option value="smart_queue">Smart Queue (Peak Hours)</option>
+                                    <option value="schedule">Pick Exact Date</option>
+                                    <option value="draft">Save as Postiz Draft</option>
+                                </select>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                                {unifiedAccounts.map((acc) => {
+                                    const active = selectedConnIds.includes(acc.id);
+                                    return (
+                                        <button
+                                            key={acc.id}
+                                            type="button"
+                                            onClick={() =>
+                                                setSelectedConnIds((prev) =>
+                                                    prev.includes(acc.id) ? prev.filter((x) => x !== acc.id) : [...prev, acc.id]
+                                                )
+                                            }
+                                            className={`px-2.5 py-1 rounded-lg text-[11px] border transition-colors ${
+                                                active
+                                                    ? 'bg-brass/20 border-brass/50 text-brass font-medium'
+                                                    : 'bg-white/[0.03] border-white/[0.08] text-[#9898a1] hover:text-[#ededed]'
+                                            }`}
+                                        >
+                                            {acc.account_name || acc.platform} · {acc.platform}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
                     {/* Title & Description */}
                     <div>
-                        <label className="block text-xs font-medium text-[#a1a1aa] mb-1.5">Title</label>
+                        <div className="flex items-center justify-between mb-1.5">
+                            <label className="text-xs font-medium text-[#a1a1aa]">Title / Hook</label>
+                            <button
+                                type="button"
+                                disabled={generatingCopy}
+                                onClick={handleGenerateViralCopy}
+                                className="text-[11px] text-brass hover:underline inline-flex items-center gap-1"
+                            >
+                                {generatingCopy ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
+                                {generatingCopy ? 'Generating…' : 'Generate AI Hook, Title & #'}
+                            </button>
+                        </div>
                         <input
                             type="text"
                             value={postTitle}

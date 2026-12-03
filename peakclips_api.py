@@ -11,19 +11,24 @@ Provides endpoints for:
 from __future__ import annotations
 
 import asyncio
+import html
 import json
 import os
 import random
 import shutil
 import uuid
 from typing import Any, Dict, List, Optional
+from urllib.parse import quote
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 import ai_router
 import peakclips_db
+import social_accounts
+import social_publisher
+import viral_copy
 from intelligence.chat_signals import ChatMessage, analyze_vod_chat, load_vod_chat_file
 from live.worker import get_live_manager
 
@@ -577,3 +582,435 @@ async def ws_live_session(websocket: WebSocket, session_id: str):
         pass
     finally:
         runner.unsubscribe(sub)
+
+
+# ---------------------------------------------------------------------------
+# Auto-Publish, Postiz Bridge, Direct Social Accounts & Viral Copy Suite
+# ---------------------------------------------------------------------------
+
+
+class PublishSettingsPayload(BaseModel):
+    postiz_base_url: Optional[str] = None
+    postiz_api_key: Optional[str] = None
+    default_engine: Optional[str] = None
+    public_base_url: Optional[str] = None
+    webhook_url: Optional[str] = None
+    webhook_secret: Optional[str] = None
+    clear_secrets: List[str] = Field(default_factory=list)
+    auto_publish: Optional[Dict[str, Any]] = None
+    oauth_apps: Optional[Dict[str, Dict[str, Any]]] = None
+
+
+class PostizTestPayload(BaseModel):
+    postiz_base_url: Optional[str] = None
+    postiz_api_key: Optional[str] = None
+
+
+class PostizConnectUrlPayload(BaseModel):
+    provider: str
+
+
+class InstantConnectPayload(BaseModel):
+    id: Optional[str] = None
+    platform: str
+    account_name: Optional[str] = None
+    identifier: Optional[str] = None
+    handle: Optional[str] = None
+    app_password: Optional[str] = None
+    password: Optional[str] = None
+    pds_url: Optional[str] = None
+    webhook_url: Optional[str] = None
+    target_url: Optional[str] = None
+    bot_token: Optional[str] = None
+    chat_id: Optional[str] = None
+    secret: Optional[str] = None
+    verify: bool = True
+
+
+class GenerateViralCopyPayload(BaseModel):
+    job_id: Optional[str] = None
+    filename: Optional[str] = None
+    clip: Optional[Dict[str, Any]] = None
+    topic_hint: str = ""
+    tone: str = "bold"
+    language: Optional[str] = None
+    platforms: List[str] = Field(default_factory=list)
+    use_ai: bool = True
+
+
+class QueuePublishPayload(BaseModel):
+    job_id: str = ""
+    clip_filename: Optional[str] = None
+    clip_path: Optional[str] = None
+    clip: Optional[Dict[str, Any]] = None
+    connection_ids: List[str] = Field(default_factory=list)
+    engine: Optional[str] = None
+    platforms: List[str] = Field(default_factory=list)
+    mode: str = "now"  # now | schedule | smart_queue | draft
+    scheduled_at: Optional[str] = None
+    spacing_hours: float = 4.0
+    viral_pack: Optional[Dict[str, Any]] = None
+    title: Optional[str] = None
+    caption: Optional[str] = None
+    tags: Optional[List[str]] = None
+    topic_hint: str = ""
+    tone: str = "bold"
+    language: Optional[str] = None
+    use_ai: bool = True
+    meta: Optional[Dict[str, Any]] = None
+
+
+def _request_origin(request: Request) -> str:
+    proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
+    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    return f"{proto}://{host}".rstrip("/")
+
+
+@router.get("/api/publish/settings")
+async def api_get_publish_settings(request: Request):
+    cfg = social_accounts.get_publish_config(include_secrets=False)
+    guides = social_accounts.get_connection_guides(_request_origin(request))
+    connections = peakclips_db.list_social_connections(include_secrets=False)
+    return {
+        **cfg,
+        "connection_count": len(connections),
+        "guides": guides,
+    }
+
+
+@router.post("/api/publish/settings")
+async def api_save_publish_settings(payload: PublishSettingsPayload, request: Request):
+    patch = payload.model_dump(exclude_none=True)
+    updated = social_accounts.save_publish_config(patch)
+    guides = social_accounts.get_connection_guides(_request_origin(request))
+    return {**updated, "guides": guides}
+
+
+@router.get("/api/publish/guides")
+async def api_get_publish_guides(request: Request):
+    return social_accounts.get_connection_guides(_request_origin(request))
+
+
+@router.post("/api/publish/postiz/test")
+async def api_test_postiz_connection(payload: PostizTestPayload):
+    saved = social_accounts.get_publish_config(include_secrets=True)
+    api_key = (payload.postiz_api_key or "").strip()
+    if not api_key or "••••" in api_key:
+        api_key = str(saved.get("postiz_api_key") or "")
+    base_url = (payload.postiz_base_url or "").strip() or str(saved.get("postiz_base_url") or "")
+    try:
+        client = social_accounts.PostizClient(api_key, base_url)
+        res = await asyncio.to_thread(client.test_connection)
+        return res
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/postiz/sync")
+async def api_sync_postiz_connections():
+    try:
+        return await asyncio.to_thread(social_accounts.sync_postiz_connections)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/postiz/connect-url")
+async def api_postiz_connect_url(payload: PostizConnectUrlPayload):
+    cfg = social_accounts.get_publish_config(include_secrets=True)
+    try:
+        client = social_accounts.PostizClient(
+            cfg.get("postiz_api_key") or "",
+            cfg.get("postiz_base_url"),
+        )
+        url = await asyncio.to_thread(client.get_connect_url, payload.provider)
+        return {"provider": payload.provider, "url": url}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/publish/accounts")
+async def api_list_publish_accounts(engine: Optional[str] = None, platform: Optional[str] = None):
+    connections = peakclips_db.list_social_connections(
+        engine=engine,
+        platform=platform,
+        include_secrets=False,
+    )
+    return {"connections": connections}
+
+
+@router.post("/api/publish/accounts/connect-instant")
+async def api_connect_instant_channel(payload: InstantConnectPayload):
+    try:
+        conn = await asyncio.to_thread(
+            social_accounts.connect_instant_channel,
+            payload.model_dump(exclude_none=True),
+        )
+        return {"connection": conn}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/accounts/sync-upload-post")
+async def api_sync_upload_post_accounts():
+    try:
+        return await asyncio.to_thread(social_accounts.sync_upload_post_connections)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.delete("/api/publish/accounts/{connection_id}")
+async def api_delete_publish_account(connection_id: str):
+    deleted = peakclips_db.delete_social_connection(connection_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Connection not found")
+    return {"deleted": True}
+
+
+@router.get("/api/publish/oauth/{platform}/start")
+async def api_start_direct_oauth(
+    platform: str,
+    request: Request,
+    return_url: str = "/#app?tab=publish",
+    redirect: int = 0,
+):
+    try:
+        data = social_accounts.start_direct_oauth(
+            platform,
+            base_origin=_request_origin(request),
+            return_url=return_url,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    if redirect:
+        return RedirectResponse(url=data["auth_url"])
+    return data
+
+
+@router.get("/api/publish/oauth/{platform}/callback")
+async def api_complete_direct_oauth(
+    platform: str,
+    code: Optional[str] = None,
+    state: Optional[str] = None,
+    error: Optional[str] = None,
+):
+    if error:
+        safe_err = html.escape(error)
+        return HTMLResponse(
+            f"<html><body style='background:#0a0a0b;color:#ededed;font-family:sans-serif;padding:32px'>"
+            f"<h3>Social Authorization Cancelled</h3><p>{safe_err}</p>"
+            f"<script>setTimeout(()=>window.close(), 1800)</script></body></html>",
+            status_code=400,
+        )
+    if not code or not state:
+        raise HTTPException(status_code=400, detail="Missing OAuth code or state parameter.")
+    try:
+        conn, return_url = await asyncio.to_thread(
+            social_accounts.complete_direct_oauth,
+            platform,
+            code=code,
+            state=state,
+        )
+    except Exception as exc:
+        safe_msg = html.escape(str(exc))
+        return HTMLResponse(
+            f"<html><body style='background:#0a0a0b;color:#ededed;font-family:sans-serif;padding:32px'>"
+            f"<h3>Could Not Link {html.escape(platform.title())}</h3><p>{safe_msg}</p></body></html>",
+            status_code=400,
+        )
+
+    plat_esc = json.dumps(conn.get("platform") or platform)
+    acct_esc = json.dumps(conn.get("account_name") or "")
+    target_url = f"/?connected={quote(str(conn.get('platform') or platform))}&account={quote(str(conn.get('account_name') or ''))}#app"
+    if return_url and return_url.startswith("/"):
+        target_url = return_url
+    target_json = json.dumps(target_url)
+    return HTMLResponse(
+        "<!doctype html><html><body style='background:#0a0a0b;color:#ededed;font-family:sans-serif;padding:32px'>"
+        f"<h3>Connected {html.escape(str(conn.get('account_name') or platform))}</h3>"
+        "<p>You can close this window or wait to be redirected back to Peakclips...</p>"
+        "<script>"
+        f"try{{if(window.opener&&!window.opener.closed){{window.opener.postMessage({{type:'peakclips_oauth_done',platform:{plat_esc},account:{acct_esc}}},'*');window.close();}}else{{window.location.replace({target_json});}}}}catch(e){{window.location.replace({target_json});}}"
+        "</script></body></html>"
+    )
+
+
+def _find_clip_record(job_id: str, filename: str) -> Dict[str, Any]:
+    """Locate existing clip metadata from SQLite job history if available."""
+    if not job_id:
+        return {}
+    rec = peakclips_db.get_job_record(job_id)
+    if not rec:
+        return {}
+    res = rec.get("result") or {}
+    clips = res.get("clips") if isinstance(res, dict) else None
+    if isinstance(clips, list):
+        for c in clips:
+            if not isinstance(c, dict):
+                continue
+            if not filename or str(c.get("filename") or "") == filename:
+                return dict(c)
+    return {}
+
+
+@router.post("/api/publish/generate-copy")
+async def api_generate_viral_copy(payload: GenerateViralCopyPayload):
+    clip = dict(payload.clip or {})
+    if payload.job_id and not clip:
+        clip = _find_clip_record(payload.job_id, payload.filename or "")
+    if payload.filename and not clip.get("filename"):
+        clip["filename"] = payload.filename
+    pack = await viral_copy.async_generate_viral_pack(
+        clip,
+        topic_hint=payload.topic_hint,
+        tone=payload.tone,
+        language=payload.language if (payload.language and payload.language.lower() != "auto") else None,
+        target_platforms=payload.platforms,
+        use_ai=payload.use_ai,
+    )
+    return {"viral_pack": pack}
+
+
+@router.get("/api/publish/queue")
+async def api_list_publish_queue(
+    status: Optional[str] = None,
+    job_id: Optional[str] = None,
+    limit: int = 100,
+):
+    posts = peakclips_db.list_publish_posts(
+        status=status or None,
+        job_id=job_id or None,
+        limit=max(1, min(300, limit)),
+    )
+    summary = {"total": len(posts), "published": 0, "scheduled": 0, "queued": 0, "failed": 0, "draft": 0}
+    for p in posts:
+        st = str(p.get("status") or "").lower()
+        if st in summary:
+            summary[st] += 1
+    return {"posts": posts, "summary": summary}
+
+
+@router.post("/api/publish/queue")
+async def api_enqueue_publish_posts(payload: QueuePublishPayload):
+    job_rec = peakclips_db.get_job_record(payload.job_id) if payload.job_id else None
+    clip = dict(payload.clip or {})
+    if payload.job_id and not clip:
+        clip = _find_clip_record(payload.job_id, payload.clip_filename or "")
+    if payload.clip_filename and not clip.get("filename"):
+        clip["filename"] = payload.clip_filename
+    if payload.clip_path and not clip.get("file_path"):
+        clip["file_path"] = payload.clip_path
+
+    # Resolve target connections
+    all_active = [c for c in peakclips_db.list_social_connections(include_secrets=False) if c.get("status") == "connected"]
+    selected: List[Dict[str, Any]] = []
+    if payload.connection_ids:
+        wanted = set(payload.connection_ids)
+        selected = [c for c in all_active if c["id"] in wanted]
+    else:
+        filtered = all_active
+        if payload.engine and payload.engine != "auto":
+            filtered = [c for c in filtered if c.get("engine") == payload.engine]
+        if payload.platforms:
+            wanted_plats = {social_accounts.normalize_platform_id(p) for p in payload.platforms}
+            filtered = [
+                c for c in filtered
+                if social_accounts.normalize_platform_id(c.get("platform") or "") in wanted_plats
+            ]
+        selected = filtered
+
+    # Support direct Upload-Post fallback when no explicit connection row exists yet
+    if not selected and payload.engine == "upload_post":
+        cfg = social_accounts.get_publish_config(include_secrets=True)
+        if cfg.get("upload_post_api_key") and cfg.get("upload_post_user_id"):
+            for plat in (payload.platforms or ["youtube"]):
+                norm_p = social_accounts.normalize_platform_id(plat)
+                selected.append(
+                    peakclips_db.upsert_social_connection(
+                        {
+                            "id": f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
+                            "engine": "upload_post",
+                            "platform": norm_p,
+                            "account_name": f"Upload-Post ({norm_p})",
+                            "handle": cfg["upload_post_user_id"],
+                            "external_id": f"{cfg['upload_post_user_id']}:{norm_p}",
+                            "status": "connected",
+                        },
+                        connection_id=f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
+                    )
+                )
+
+    if not selected:
+        raise HTTPException(
+            status_code=400,
+            detail="No matching connected social accounts found. Link an account in Auto Publish -> Connections first.",
+        )
+
+    pack = payload.viral_pack
+    if not pack:
+        pack = await viral_copy.async_generate_viral_pack(
+            clip,
+            topic_hint=payload.topic_hint,
+            tone=payload.tone,
+            language=payload.language if (payload.language and payload.language.lower() != "auto") else None,
+            target_platforms=[c.get("platform") for c in selected],
+            use_ai=payload.use_ai,
+        )
+
+    mode = (payload.mode or "now").strip().lower()
+    sched_at = payload.scheduled_at
+    if mode == "smart_queue" and not sched_at:
+        slots = social_publisher.compute_smart_slots(1, spacing_hours=payload.spacing_hours)
+        sched_at = slots[0] if slots else None
+
+    overrides: Dict[str, Any] = {}
+    if payload.title is not None:
+        overrides["title"] = payload.title
+    if payload.caption is not None:
+        overrides["caption"] = payload.caption
+    if payload.tags is not None:
+        overrides["tags"] = payload.tags
+    if payload.meta is not None:
+        overrides["meta"] = payload.meta
+
+    posts = await asyncio.to_thread(
+        social_publisher.queue_clip_for_connections,
+        clip=clip,
+        viral_pack=pack,
+        connections=selected,
+        mode="schedule" if mode == "smart_queue" else mode,
+        scheduled_at=sched_at,
+        job_id=payload.job_id,
+        job=job_rec,
+        custom_overrides=overrides,
+        dispatch_immediate=(mode in ("now", "draft")),
+    )
+    return {"posts": posts, "viral_pack": pack}
+
+
+@router.post("/api/publish/queue/{post_id}/publish-now")
+async def api_publish_post_now(post_id: str):
+    existing = peakclips_db.get_publish_post(post_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    updated = await asyncio.to_thread(social_publisher.dispatch_post, post_id)
+    return {"post": updated}
+
+
+@router.post("/api/publish/queue/{post_id}/retry")
+async def api_retry_publish_post(post_id: str):
+    existing = peakclips_db.get_publish_post(post_id)
+    if not existing:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    peakclips_db.update_publish_post(post_id, {"scheduled_at": None, "status": "queued", "last_error": ""})
+    updated = await asyncio.to_thread(social_publisher.dispatch_post, post_id)
+    return {"post": updated}
+
+
+@router.delete("/api/publish/queue/{post_id}")
+async def api_delete_publish_post(post_id: str):
+    deleted = peakclips_db.delete_publish_post(post_id)
+    if not deleted:
+        raise HTTPException(status_code=404, detail="Queue item not found")
+    return {"deleted": True}

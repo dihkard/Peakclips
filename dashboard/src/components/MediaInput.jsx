@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Link2, Upload, FileVideo, X, Info, Loader2, ChevronDown, Flame, BrainCircuit, MessageSquare } from 'lucide-react';
+import { Link2, Upload, FileVideo, X, Info, Loader2, ChevronDown, Flame, BrainCircuit, MessageSquare, Send } from 'lucide-react';
 import { track } from '../lib/analytics';
 import { getApiUrl } from '../config';
 import { apiFetch } from '../lib/api';
@@ -33,7 +33,7 @@ const readVideoDuration = (file) => new Promise((resolve) => {
     } catch { resolve(null); }
 });
 
-export default function MediaInput({ onProcess, isProcessing }) {
+export default function MediaInput({ onProcess, isProcessing, publishConnections = [], onOpenPublishTab = null }) {
     const { plan, billingEnabled } = useAuth();
     const [youtubeUrlEnabled, setYoutubeUrlEnabled] = useState(true);
     // File upload is the primary path; the link is secondary.
@@ -59,6 +59,11 @@ export default function MediaInput({ onProcess, isProcessing }) {
     const [uploadingChat, setUploadingChat] = useState(false);
     const [fetchLiveChat, setFetchLiveChat] = useState(true);
     const [aiRouteChoice, setAiRouteChoice] = useState('');
+    const [autoPublishEnabled, setAutoPublishEnabled] = useState(false);
+    const [autoPublishMode, setAutoPublishMode] = useState('smart_queue');
+    const [autoPublishMaxClips, setAutoPublishMaxClips] = useState(3);
+    const [autoPublishTone, setAutoPublishTone] = useState('bold');
+    const [autoPublishConnIds, setAutoPublishConnIds] = useState([]);
 
     useEffect(() => {
         if (billingEnabled) return;
@@ -156,6 +161,15 @@ export default function MediaInput({ onProcess, isProcessing }) {
             fetchLiveChat: mode === 'url' && fetchLiveChat ? '1' : null,
             aiPreset: aiRouteChoice === 'preset:free' ? 'free' : null,
             aiProvider: aiRouteChoice && !aiRouteChoice.startsWith('preset:') ? aiRouteChoice : null,
+            autoPublish: autoPublishEnabled
+                ? {
+                    enabled: true,
+                    mode: autoPublishMode,
+                    max_clips: autoPublishMaxClips,
+                    tone: autoPublishTone,
+                    connection_ids: autoPublishConnIds,
+                }
+                : null,
         };
         try {
             localStorage.setItem('os_auto_hook', autoHook ? '1' : '0');
@@ -579,6 +593,118 @@ export default function MediaInput({ onProcess, isProcessing }) {
                         I confirm I own this content or have the rights to process it. I am responsible for any content I submit. See our <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-[#ededed] underline underline-offset-2 hover:text-white transition-[color] duration-150" onClick={(e) => e.stopPropagation()}>Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-[#ededed] underline underline-offset-2 hover:text-white transition-[color] duration-150" onClick={(e) => e.stopPropagation()}>Privacy Policy</a>.
                     </span>
                 </label>
+
+                <div className="mt-3 rounded-[10px] bg-white/[0.02] border border-white/[0.08] px-3.5 py-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <Send size={14} className="text-brass shrink-0" />
+                            <div className="min-w-0">
+                                <div className="text-xs font-medium text-[#ededed]">
+                                    Auto-publish generated clips
+                                </div>
+                                <div className="text-[11px] text-[#9898a1] truncate">
+                                    Generate AI viral hooks, titles, captions &amp; # hashtags and send straight to social accounts.
+                                </div>
+                            </div>
+                        </div>
+                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                            <input
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={autoPublishEnabled}
+                                onChange={(e) => setAutoPublishEnabled(e.target.checked)}
+                            />
+                            <div className="w-9 h-5 bg-white/[0.14] rounded-full peer peer-checked:bg-brass transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4" />
+                        </label>
+                    </div>
+
+                    {autoPublishEnabled && (
+                        <div className="mt-3 pt-2.5 border-t border-white/[0.06] space-y-2.5">
+                            <div className="grid grid-cols-3 gap-2">
+                                <div>
+                                    <label className="block text-[11px] text-[#9898a1] mb-1">Schedule</label>
+                                    <select
+                                        value={autoPublishMode}
+                                        onChange={(e) => setAutoPublishMode(e.target.value)}
+                                        className="input-field w-full text-xs py-1.5"
+                                    >
+                                        <option value="smart_queue">Smart Queue</option>
+                                        <option value="now">Publish Now</option>
+                                        <option value="draft">Postiz Draft</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] text-[#9898a1] mb-1">Top Clips</label>
+                                    <select
+                                        value={autoPublishMaxClips}
+                                        onChange={(e) => setAutoPublishMaxClips(Number(e.target.value))}
+                                        className="input-field w-full text-xs py-1.5"
+                                    >
+                                        {[1, 2, 3, 4, 5].map((n) => (
+                                            <option key={n} value={n}>Top {n}</option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div>
+                                    <label className="block text-[11px] text-[#9898a1] mb-1">Copy Tone</label>
+                                    <select
+                                        value={autoPublishTone}
+                                        onChange={(e) => setAutoPublishTone(e.target.value)}
+                                        className="input-field w-full text-xs py-1.5"
+                                    >
+                                        <option value="bold">Bold Hook</option>
+                                        <option value="curiosity">Curiosity</option>
+                                        <option value="educational">Educational</option>
+                                        <option value="story">Storytelling</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {publishConnections.length > 0 ? (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                    <span className="text-[11px] text-[#9898a1] mr-1">Targets:</span>
+                                    {publishConnections.map((conn) => {
+                                        const picked = autoPublishConnIds.includes(conn.id);
+                                        return (
+                                            <button
+                                                key={conn.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setAutoPublishConnIds((prev) =>
+                                                        prev.includes(conn.id) ? prev.filter((x) => x !== conn.id) : [...prev, conn.id]
+                                                    )
+                                                }
+                                                className={`px-2 py-0.5 rounded text-[11px] border transition-colors ${
+                                                    picked
+                                                        ? 'bg-brass/20 border-brass/50 text-brass'
+                                                        : 'bg-white/[0.03] border-white/[0.08] text-[#9898a1] hover:text-[#ededed]'
+                                                }`}
+                                            >
+                                                {conn.account_name || conn.platform}
+                                            </button>
+                                        );
+                                    })}
+                                    {autoPublishConnIds.length === 0 && (
+                                        <span className="text-[11px] text-[#9898a1]">(All linked channels)</span>
+                                    )}
+                                </div>
+                            ) : (
+                                <div className="flex items-center justify-between text-[11px] text-amber-200/90 bg-amber-500/10 border border-amber-500/20 rounded px-2.5 py-1.5">
+                                    <span>No social channels linked yet — clips will generate full AI viral copy ready to publish.</span>
+                                    {onOpenPublishTab && (
+                                        <button
+                                            type="button"
+                                            onClick={onOpenPublishTab}
+                                            className="underline font-medium shrink-0 ml-2"
+                                        >
+                                            Link accounts →
+                                        </button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                </div>
 
                 <button
                     type="submit"

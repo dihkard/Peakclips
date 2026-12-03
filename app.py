@@ -3495,6 +3495,35 @@ _DELIVERY_STAGE = "delivering"
 # Steps in order; the job reads finished to the user after the step named by
 # _DELIVERY_VISIBLE_AFTER, before anything tells the caller (webhook, email),
 # so a caller that polls on the webhook already reads 'completed'.
+def _safe_parse_auto_publish(raw: Any) -> Optional[dict]:
+    if isinstance(raw, dict):
+        return raw
+    if isinstance(raw, str) and raw.strip():
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else None
+        except Exception:
+            return None
+    return None
+
+
+async def _auto_publish_job_finished(job_id, job):
+    """Run Peakclips viral copy + social auto-publishing when a clip job succeeds."""
+    if not isinstance(job, dict) or job.get("status") != "completed":
+        return
+    try:
+        import social_publisher
+        summary = await asyncio.to_thread(social_publisher.handle_job_auto_publish, job_id, job)
+        if summary.get("enabled"):
+            # Persist enriched viral_pack back to SQLite job record.
+            _peakclips_db.upsert_job_record(
+                job_id,
+                {"result": job.get("result")},
+            )
+    except Exception as exc:
+        print(f"⚠️ [AutoPublish] Job {job_id} post-render hook error: {exc}")
+
+
 _DELIVERY_STEPS = (
     # Commit the minutes on success, release them otherwise.
     ("settle", lambda jid, job: _settle_reservation(jid, job)),
@@ -3505,6 +3534,8 @@ _DELIVERY_STEPS = (
     # Autopilot bookkeeping + autopublish (before the clips-ready email,
     # which it replaces for its own jobs).
     ("autopilot", lambda jid, job: _autopilot_job_finished(jid, job)),
+    # Native / Postiz / Direct social auto-publish rule for this job.
+    ("auto_publish", lambda jid, job: _auto_publish_job_finished(jid, job)),
     # The caller's webhook (after the archive, so durable links exist).
     ("webhook", lambda jid, job: _notify_job_webhook(jid)),
     # Operational alerting (proxy out of credits / failures) and analytics.
@@ -4469,6 +4500,11 @@ async def lifespan(app: FastAPI):
     if _api_role.is_engine():
         # The front processes answer /api/status from what this publishes.
         asyncio.create_task(_status_publisher())
+        try:
+            import social_publisher
+            asyncio.create_task(social_publisher.scheduler_loop())
+        except Exception as _pub_exc:
+            print(f"⚠️ Failed to start Auto-Publish scheduler loop: {_pub_exc}")
     if BILLING_ENABLED:
         # Account erasure lives in cloud/, which can't import app.py; hand it the
         # one thing only this module can do — wipe the local working files.
@@ -6293,6 +6329,7 @@ async def process_endpoint(
     ai_provider: Optional[str] = Form(None),
     ai_preset: Optional[str] = Form(None),
     ai_model: Optional[str] = Form(None),
+    auto_publish: Optional[str] = Form(None),
 ):
     req_ai_override = {}
     if ai_provider:
@@ -6344,6 +6381,9 @@ async def process_endpoint(
         ai_provider = body.get("ai_provider") or ai_provider
         ai_preset = body.get("ai_preset") or ai_preset
         ai_model = body.get("ai_model") or ai_model
+        raw_auto_pub = body.get("auto_publish")
+        if raw_auto_pub is not None:
+            auto_publish = raw_auto_pub if isinstance(raw_auto_pub, str) else json.dumps(raw_auto_pub)
         if any((ai_provider, ai_preset, ai_model)):
             if ai_provider:
                 req_ai_override["provider"] = ai_provider
@@ -6668,6 +6708,7 @@ async def process_endpoint(
         'watermark': env.get("WATERMARK") == "1",
         'partial': partial,
         'webhook_url': webhook_url,
+        'auto_publish': _safe_parse_auto_publish(auto_publish),
         'webhook_secret': webhook_secret,
         'base_url': api_base,
         # Read by the ClipsDelivered/JobFailed analytics event (plan).
