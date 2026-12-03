@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.dihkard/peakclips",
+  "description": "Context-intelligent AI clip studio for turning long streams and videos into 9:16, 1:1, and 16:9 highlights.",
+  "version": "1.0.0",
+  "websiteUrl": "https://github.com/dihkard/Peakclips",
+  "repository": {
+    "url": "https://github.com/dihkard/Peakclips",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "http://localhost:8000/mcp"
+    }
+  ]
+}

@@ -1,0 +1,443 @@
+/* Peakclips Vante-Style 3D Video Ribbon Hero (100svh Auto-Play -> 3x2 WebGL Grid) */
+
+.vr-stage {
+  position: relative;
+  height: 100vh;
+  height: 100svh;
+  min-height: 640px;
+  width: 100%;
+  overflow: hidden;
+  background:
+    linear-gradient(180deg, rgba(244, 241, 234, 0.065) 0%, rgba(10, 10, 11, 0) 42%),
+    var(--bg);
+}
+
+.vr-stage-header {
+  position: relative;
+  z-index: 10;
+  max-width: 74rem;
+  margin: 0 auto;
+  padding: 96px 16px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+}
+
+@media (min-width: 640px) {
+  .vr-stage-header {
+    padding: 104px 32px 0;
+  }
+}
+
+.vr-h1-visible {
+  margin: 0;
+  font-family: "Inter Tight", "Geist", var(--font-display);
+  font-weight: 500;
+  font-size: clamp(2rem, 3.4vw + 0.35rem, 3.5rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  transition: opacity 420ms var(--ease-out);
+}
+
+.vr-cross {
+  position: absolute;
+  left: 32px;
+  right: 32px;
+  top: 42%;
+  height: 1px;
+  background: var(--line);
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vr-cross-mark {
+  position: absolute;
+  left: 50%;
+  top: -0.62em;
+  margin-left: -0.3em;
+  font: 400 13px "IBM Plex Mono", ui-monospace, monospace;
+  font-style: normal;
+  color: var(--mid);
+  background: var(--bg);
+  padding: 0 0.3em;
+  line-height: 1.2;
+}
+
+.vr-hl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  margin: 0;
+  font-family: "Inter Tight", "Geist", system-ui, sans-serif;
+  font-weight: 400;
+  font-size: clamp(26px, 5.8vw, 112px);
+  line-height: 1;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--ink);
+  will-change: transform;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vr-hl-1 {
+  top: calc(50% - 0.98em);
+}
+
+.vr-hl-2 {
+  top: calc(50% + 0.03em);
+}
+
+.vr-hl span {
+  display: inline-block;
+}
+
+.vr-hl-1 span {
+  margin-right: 12vw;
+}
+
+.vr-hl-2 span {
+  margin-left: 12vw;
+}
+
+@media (max-width: 640px) {
+  .vr-hl {
+    font-size: clamp(22px, 6.8vw, 34px);
+  }
+  .vr-hl-1 span {
+    margin-right: 4vw;
+  }
+  .vr-hl-2 span {
+    margin-left: 4vw;
+  }
+}
+
+.vr-cap {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 18em;
+  text-align: center;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: clamp(10px, 0.74vw, 13px);
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.vr-rule {
+  position: absolute;
+  left: 3.5vw;
+  right: 3.5vw;
+  top: 50%;
+  height: 1px;
+  background: var(--line);
+  transform-origin: left;
+  transform: scaleX(0);
+  pointer-events: none;
+  z-index: 4;
+}
+
+.vr-gl {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 138px;
+  bottom: 96px;
+  width: 100%;
+  height: calc(100% - 234px);
+  display: block;
+  z-index: 5;
+}
+
+.vr-fallback-wrap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 144px;
+  bottom: 96px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 6;
+}
+
+.vr-fallback-grid {
+  position: relative;
+  width: min(100%, 74vw);
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.4vw;
+}
+
+.vr-fallback-card {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(244, 241, 234, 0.16);
+  background: #131315;
+  transition:
+    transform 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+
+.vr-fallback-card:hover {
+  transform: translate3d(0, -2px, 0);
+  border-color: rgba(244, 241, 234, 0.36);
+}
+
+.vr-bot {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 32px;
+  max-width: 74rem;
+  margin: 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  font-size: 12px;
+  line-height: 1.35;
+  z-index: 10;
+}
+
+@media (min-width: 640px) {
+  .vr-bot {
+    left: 32px;
+    right: 32px;
+    bottom: 40px;
+  }
+}
+
+.vr-bot-fact {
+  font: 400 12px "IBM Plex Mono", ui-monospace, monospace;
+  letter-spacing: 0.03em;
+  color: var(--mid);
+}
+
+.vr-bot-acts {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.vr-bot-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 2px;
+  background: transparent;
+  border: 0;
+  font: 400 12px "IBM Plex Mono", ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  color: #b9b6af;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  transition: color 140ms var(--ease-out);
+}
+
+@media (min-width: 640px) {
+  .vr-bot-link {
+    min-height: 32px;
+  }
+}
+
+.vr-bot-link:hover {
+  color: var(--ink);
+}
+
+@media (max-width: 760px) {
+  .vr-stage-header {
+    padding-top: 78px;
+  }
+  .vr-gl {
+    top: 132px;
+    bottom: 76px;
+    height: calc(100% - 208px);
+  }
+  .vr-cross {
+    left: 18px;
+    right: 18px;
+  }
+  .vr-fallback-grid {
+    width: 100%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .vr-bot-fact {
+    display: none;
+  }
+  .vr-bot-acts {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+.vr-name-pill {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 60;
+  padding: 6px 12px;
+  background: var(--ink);
+  color: var(--bg);
+  border-radius: 999px;
+  font-family: "Inter Tight", "Geist", system-ui, sans-serif;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 150ms var(--ease-out);
+  white-space: nowrap;
+}
+
+/* SupoClip-style Product Intro Band Below the Ribbon Hero */
+.vr-overview-h2 {
+  margin: 0;
+  font-family: "Inter Tight", "Geist", var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.625rem, 2.2vw + 0.25rem, 2.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+/* Editorial Product Sections Below the Hero */
+
+.landing-h2 {
+  font-family: "Inter Tight", "Geist", var(--font-display);
+  font-weight: 500;
+  font-size: clamp(1.625rem, 2.2vw + 0.25rem, 2.25rem);
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+
+.landing-surface {
+  background-color: #111113;
+  border: 1px solid rgba(244, 241, 234, 0.14);
+  box-shadow: inset 0 1px 0 rgba(244, 241, 234, 0.05);
+}
+
+.landing-card {
+  background-color: #161619;
+  border: 1px solid rgba(244, 241, 234, 0.12);
+  box-shadow: inset 0 1px 0 rgba(244, 241, 234, 0.04);
+}
+
+.landing-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid #f4f1ea;
+  background-color: #f4f1ea;
+  color: #0a0a0b;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.landing-cta-primary:hover {
+  background-color: #ffffff;
+  color: #0a0a0b;
+}
+
+.landing-cta-primary:active {
+  transform: scale(0.98);
+}
+
+.landing-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(244, 241, 234, 0.22);
+  background-color: #161619;
+  color: #f4f1ea;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.landing-cta-secondary:hover {
+  background-color: #202024;
+  border-color: rgba(244, 241, 234, 0.4);
+  color: #ffffff;
+}
+
+.landing-cta-secondary:active {
+  transform: scale(0.98);
+}
+
+.crop-frame {
+  position: relative;
+  margin: 0;
+  border: 1px solid rgba(244, 241, 234, 0.14);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0a0a0b;
+}
+
+.crop-frame-16-9 {
+  aspect-ratio: 16 / 9;
+}
+
+.crop-frame video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-cta-primary,
+  .landing-cta-secondary,
+  .vr-canvas-overlay,
+  .vr-ribbon-word,
+  .vr-hero-content,
+  .vr-dock,
+  .vr-dock-card,
+  .vr-name-pill {
+    transition: none;
+  }
+}
+
+section[id],
+section h2 {
+  scroll-margin-top: 88px;
+}

@@ -1,0 +1,56 @@
+/* Peakclips Design System · Calibrated Obsidian & Warm Ivory Tokens */
+
+:root {
+  /* Neutral surface ladder */
+  --bg: #0a0a0b;
+  --ink: #f4f1ea;
+  --mid: #8d8b86;
+  --line: rgba(244, 241, 234, 0.14);
+
+  --color-paper: #0a0a0b;
+  --color-paper-2: #111113;
+  --color-paper-3: #161619;
+  --color-raised: #1c1c20;
+
+  /* Text hierarchy (WCAG AA >= 4.5:1 on #0a0a0b, #111113, and #161619) */
+  --color-ink: #f4f1ea;
+  --color-ink-2: #b9b6af;
+  --color-muted: #8d8b86;
+
+  /* Architectural hairlines */
+  --color-rule: rgba(244, 241, 234, 0.14);
+  --color-rule-2: rgba(244, 241, 234, 0.24);
+  --rule-blueprint: rgba(244, 241, 234, 0.08);
+
+  /* Semantic & restrained accents */
+  --color-brass: #c98a3b;
+  --color-coral: #d47479;
+  --color-ok: #4cc38a;
+  --color-warn: #c98a3b;
+  --color-danger: #e5484d;
+
+  --color-accent: #f4f1ea;
+  --color-accent-ink: #0a0a0b;
+  --color-accent-2: #c98a3b;
+  --color-paper-emit: rgba(244, 241, 234, 0.04);
+  --color-focus: rgba(244, 241, 234, 0.9);
+
+  /* Typography */
+  --font-display: "Inter Tight", "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-body: "Inter Tight", "Geist", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --text-display: clamp(2.25rem, 4.5vw + 0.75rem, 4rem);
+  --tracking-display: -0.04em;
+  --tracking-micro: 0.04em;
+
+  /* Nested radius scale */
+  --radius-tag: 6px;
+  --radius-input: 8px;
+  --radius-card: 12px;
+  --radius-panel: 16px;
+
+  /* Motion */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-short: 140ms;
+  --dur-reveal: 280ms;
+}

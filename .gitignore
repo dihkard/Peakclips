@@ -1,0 +1,63 @@
+# Video files
+*.mp4
+*.webm
+*.mov
+*.mkv
+
+# YOLO model
+*.pt
+
+# Python virtual environment
+.venv/
+__pycache__/
+*.pyc
+
+# Temporary files / runtime dirs
+temp_*
+uploads/
+downloads/
+videos/
+output/
+
+# OS / IDE
+.DS_Store
+.idea/
+.vscode/
+
+# Secrets
+.env
+
+# Generated metadata
+*_metadata.json
+
+# Cache dirs
+.cache/
+.config/
+# Multi-agent local workspace files (never push to repository)
+.agents/
+.agent/
+.claude/
+.hallmark/
+.taste-skill/
+AGENTS.md
+AGENT_RULES.md
+CLAUDE.md
+skills/
+skills-lock.json
+screenshots/
+jobs/
+
+# Cloud env example kept local only (avoid leaking infra hints)
+.env.cloud.example
+.worktrees
+
+# Rust build output
+osrender/target/
+
+# Local verification & runtime state
+peakclips.db*
+peakclips.db*
+output/
+.instance
+live/live_*/
+!dashboard/public/demo/*.mp4

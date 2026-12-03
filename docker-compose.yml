@@ -1,0 +1,69 @@
+name: peakclips
+
+services:
+  backend:
+    build: .
+    container_name: peakclips-backend
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      - RENDER_SERVICE_URL=http://renderer:3100
+      - PEAKCLIPS_DB_PATH=/app/output/peakclips.db
+      - HF_HOME=/app/.cache/huggingface
+      - YOLO_CONFIG_DIR=/app/.cache/ultralytics
+      - TORCH_HOME=/app/.cache/torch
+    volumes:
+      - .:/app
+      - /app/__pycache__
+      - ./output:/app/output
+      - ./uploads:/app/uploads
+      - peakclips_model_cache:/app/.cache
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8000/api/config"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./dashboard
+      target: dev
+    container_name: peakclips-frontend
+    command: ["npm", "run", "dev", "--", "--host", "--port", "5175"]
+    ports:
+      - "5175:5175"
+    environment:
+      - VITE_PROXY_TARGET=http://backend:8000
+      - VITE_RENDER_TARGET=http://renderer:3100
+      - CHOKIDAR_USEPOLLING=true
+    volumes:
+      - ./dashboard:/app
+      - /app/node_modules
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+  renderer:
+    build:
+      context: .
+      dockerfile: render-service/Dockerfile
+    container_name: peakclips-renderer
+    ports:
+      - "3100:3100"
+    volumes:
+      - ./output:/output
+    environment:
+      - REMOTION_BUNDLE_PATH=/app/remotion
+      - OUTPUT_DIR=/output
+      - PORT=3100
+    restart: unless-stopped
+    depends_on:
+      - backend
+
+volumes:
+  peakclips_model_cache:
