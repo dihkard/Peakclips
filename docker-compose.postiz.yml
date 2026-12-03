@@ -9,9 +9,6 @@ services:
     environment:
       - POSTIZ_API_URL=http://postiz:5000/api/public/v1
       - POSTIZ_INTERNAL_URL=http://postiz:5000/api/public/v1
-    depends_on:
-      postiz:
-        condition: service_started
 
   postiz:
     image: ghcr.io/gitroomhq/postiz-app:latest
@@ -56,9 +53,10 @@ services:
       - postiz_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postiz-user -d postiz-db-local"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 15
+      start_period: 30s
 
   postiz-redis:
     image: redis:7.2
@@ -68,9 +66,10 @@ services:
       - postiz_redis_data:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
 
   postiz-temporal-postgres:
     image: postgres:16
@@ -84,9 +83,10 @@ services:
       - postiz_temporal_postgres_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U temporal"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 15
+      start_period: 30s
 
   postiz-elasticsearch:
     image: elasticsearch:7.17.27
