@@ -1040,7 +1040,7 @@ export default function AutoPublishTab({
                 aria-label="Filter clips by publish status"
                 value={clipFilter}
                 onChange={(e) => setClipFilter(e.target.value)}
-                className="input-field text-xs py-1.5 px-2.5"
+                className="input-field !w-auto min-w-[140px] text-xs py-1.5 px-2.5"
               >
                 <option value="all">Status: All</option>
                 <option value="unposted">Not Published Yet</option>
