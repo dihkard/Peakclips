@@ -126,6 +126,7 @@ def get_publish_config(*, include_secrets: bool = False, db_path: Optional[str] 
 
     auto_defaults = {
         "enabled": False,
+        "auto_open_studio": True,
         "engine": "auto",
         "mode": "now",  # now | smart_queue | draft
         "max_clips": 3,

@@ -404,3 +404,101 @@ def test_scheduler_due_posts_smart_slots_and_api_routes(temp_env):
     r_q = client.get("/api/publish/queue")
     assert r_q.status_code == 200
     assert r_q.json()["summary"]["total"] == 2
+
+
+def test_clip_discovery_canonical_dedup_and_bulk_queue(temp_env, monkeypatch):
+    out_root = temp_env["tmp_path"] / "output"
+    job_dir = out_root / "job_real_42"
+    job_dir.mkdir(parents=True, exist_ok=True)
+    monkeypatch.setenv("OUTPUT_DIR", str(out_root))
+
+    # Write a real metadata file matching Peakclips schema
+    meta = {
+        "source_video": "Stream_Vod.mp4",
+        "output_format": "9:16",
+        "episode_context": {"topic": "Horror Game Build"},
+        "shorts": [
+            {
+                "start": 10.0,
+                "end": 52.0,
+                "predicted_score": 0.91,
+                "video_title_for_youtube_short": "Wait Until the Door Opens",
+                "viral_hook_text": "He forgot to lock the basement",
+                "video_description_for_tiktok": "Best jump scare of the stream.",
+                "why": "Peak chat reaction",
+            },
+            {
+                "start": 80.0,
+                "end": 115.0,
+                "predicted_score": 0.84,
+                "video_title_for_youtube_short": "Dev Breaks Physics Live",
+                "viral_hook_text": "One physics bug ruined the boss fight",
+                "video_description_for_tiktok": "Physics glitch during boss fight.",
+                "why": "Funny failure",
+            },
+        ],
+    }
+    (job_dir / "Stream_Vod_metadata.json").write_text(json.dumps(meta), encoding="utf-8")
+
+    # Source file + temp file must be ignored; subtitled clip_1 should win over raw clip_1
+    (job_dir / "Stream_Vod.mp4").write_bytes(b"source" * 2000)
+    (job_dir / "temp_Stream_Vod_clip_1.mp4").write_bytes(b"temp" * 2000)
+    (job_dir / "Stream_Vod_clip_1.mp4").write_bytes(b"raw1" * 2000)
+    (job_dir / "subtitled_179999_Stream_Vod_clip_1.mp4").write_bytes(b"sub1" * 2000)
+    (job_dir / "Stream_Vod_clip_2.mp4").write_bytes(b"raw2" * 2000)
+
+    discovered = social_publisher.list_publishable_clips(output_root=str(out_root), db_path=temp_env["db_path"])
+    assert discovered["total_clips"] == 2
+    by_idx = {c["clip_index"]: c for c in discovered["clips"]}
+    assert by_idx[0]["filename"] == "subtitled_179999_Stream_Vod_clip_1.mp4"
+    assert by_idx[0]["is_subtitled"] is True
+    assert by_idx[0]["video_url"] == "/videos/job_real_42/subtitled_179999_Stream_Vod_clip_1.mp4"
+    assert by_idx[0]["overall_score"] == 9.1
+    assert by_idx[0]["title"] == "Wait Until the Door Opens"
+    assert by_idx[1]["filename"] == "Stream_Vod_clip_2.mp4"
+
+    # Also test /videos/ path resolution for resolve_clip_file_path and build_public_clip_url
+    resolved = social_publisher.resolve_clip_file_path(
+        {"video_url": "/videos/job_real_42/Stream_Vod_clip_2.mp4"},
+        job_id="job_real_42",
+    )
+    assert resolved and resolved.endswith("Stream_Vod_clip_2.mp4")
+    pub_url = social_publisher.build_public_clip_url(
+        {"filename": "Stream_Vod_clip_2.mp4"},
+        job_id="job_real_42",
+        public_base_url="https://clips.example.com",
+    )
+    assert pub_url == "https://clips.example.com/videos/job_real_42/Stream_Vod_clip_2.mp4"
+
+    # Link a direct webhook channel and run bulk Smart-Schedule via FastAPI router
+    wh = social_accounts.connect_instant_channel(
+        {"platform": "webhook", "account_name": "BatchHook", "webhook_url": "https://hooks.local/batch"},
+        db_path=temp_env["db_path"],
+    )
+    app = FastAPI()
+    app.include_router(peakclips_api.router)
+    client = TestClient(app)
+
+    r_clips = client.get("/api/publish/clips")
+    assert r_clips.status_code == 200
+    assert len(r_clips.json()["clips"]) == 2
+
+    r_bulk = client.post(
+        "/api/publish/bulk-queue",
+        json={
+            "items": [
+                {"job_id": "job_real_42", "clip": by_idx[0]},
+                {"job_id": "job_real_42", "clip": by_idx[1]},
+            ],
+            "connection_ids": [wh["id"]],
+            "mode": "smart_queue",
+            "spacing_hours": 4,
+            "use_ai": False,
+        },
+    )
+    assert r_bulk.status_code == 200
+    bulk_data = r_bulk.json()
+    assert bulk_data["clip_count"] == 2
+    assert bulk_data["post_count"] == 2
+    assert bulk_data["posts"][0]["scheduled_at"] != bulk_data["posts"][1]["scheduled_at"]
+    assert all(p["status"] == "scheduled" for p in bulk_data["posts"])

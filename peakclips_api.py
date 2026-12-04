@@ -657,7 +657,21 @@ class QueuePublishPayload(BaseModel):
     tone: str = "bold"
     language: Optional[str] = None
     use_ai: bool = True
+    per_platform_captions: Optional[Dict[str, Dict[str, Any]]] = None
     meta: Optional[Dict[str, Any]] = None
+
+
+class BulkQueuePublishPayload(BaseModel):
+    items: List[Dict[str, Any]] = Field(default_factory=list)
+    connection_ids: List[str] = Field(default_factory=list)
+    engine: Optional[str] = None
+    platforms: List[str] = Field(default_factory=list)
+    mode: str = "smart_queue"
+    scheduled_at: Optional[str] = None
+    spacing_hours: float = 4.0
+    tone: str = "bold"
+    language: Optional[str] = None
+    use_ai: bool = True
 
 
 def _request_origin(request: Request) -> str:
@@ -729,7 +743,22 @@ async def api_postiz_connect_url(payload: PostizConnectUrlPayload):
 
 
 @router.get("/api/publish/accounts")
-async def api_list_publish_accounts(engine: Optional[str] = None, platform: Optional[str] = None):
+async def api_list_publish_accounts(
+    engine: Optional[str] = None,
+    platform: Optional[str] = None,
+    auto_sync: bool = True,
+):
+    if auto_sync and engine in (None, "upload_post"):
+        cfg = social_accounts.get_publish_config(include_secrets=True)
+        prof = str(cfg.get("upload_post_user_id") or "").strip()
+        if cfg.get("upload_post_api_key") and prof:
+            synced_for = peakclips_db.get_ai_setting("upload_post_auto_synced_profile")
+            if synced_for != prof:
+                try:
+                    await asyncio.to_thread(social_accounts.sync_upload_post_connections, profile=prof)
+                    peakclips_db.set_ai_setting("upload_post_auto_synced_profile", prof)
+                except Exception:
+                    pass
     connections = peakclips_db.list_social_connections(
         engine=engine,
         platform=platform,
@@ -872,6 +901,65 @@ async def api_generate_viral_copy(payload: GenerateViralCopyPayload):
     return {"viral_pack": pack}
 
 
+def _resolve_publish_targets(
+    connection_ids: List[str],
+    engine: Optional[str],
+    platforms: List[str],
+) -> List[Dict[str, Any]]:
+    all_active = [c for c in peakclips_db.list_social_connections(include_secrets=False) if c.get("status") == "connected"]
+    selected: List[Dict[str, Any]] = []
+    if connection_ids:
+        wanted = set(connection_ids)
+        selected = [c for c in all_active if c["id"] in wanted]
+    else:
+        filtered = all_active
+        if engine and engine != "auto":
+            filtered = [c for c in filtered if c.get("engine") == engine]
+        if platforms:
+            wanted_plats = {social_accounts.normalize_platform_id(p) for p in platforms}
+            filtered = [
+                c for c in filtered
+                if social_accounts.normalize_platform_id(c.get("platform") or "") in wanted_plats
+            ]
+        selected = filtered
+
+    if not selected and engine == "upload_post":
+        cfg = social_accounts.get_publish_config(include_secrets=True)
+        if cfg.get("upload_post_api_key") and cfg.get("upload_post_user_id"):
+            for plat in (platforms or ["youtube"]):
+                norm_p = social_accounts.normalize_platform_id(plat)
+                selected.append(
+                    peakclips_db.upsert_social_connection(
+                        {
+                            "id": f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
+                            "engine": "upload_post",
+                            "platform": norm_p,
+                            "account_name": f"Upload-Post ({norm_p})",
+                            "handle": cfg["upload_post_user_id"],
+                            "external_id": f"{cfg['upload_post_user_id']}:{norm_p}",
+                            "status": "connected",
+                        },
+                        connection_id=f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
+                    )
+                )
+
+    if not selected:
+        raise HTTPException(
+            status_code=400,
+            detail="No matching connected social accounts found. Link an account in Auto Publish -> Auto-Publish Settings first.",
+        )
+    return selected
+
+
+@router.get("/api/publish/clips")
+async def api_list_publishable_clips(job_id: Optional[str] = None, limit: int = 80):
+    return await asyncio.to_thread(
+        social_publisher.list_publishable_clips,
+        job_id=job_id or None,
+        limit=max(1, min(200, limit)),
+    )
+
+
 @router.get("/api/publish/queue")
 async def api_list_publish_queue(
     status: Optional[str] = None,
@@ -902,50 +990,7 @@ async def api_enqueue_publish_posts(payload: QueuePublishPayload):
     if payload.clip_path and not clip.get("file_path"):
         clip["file_path"] = payload.clip_path
 
-    # Resolve target connections
-    all_active = [c for c in peakclips_db.list_social_connections(include_secrets=False) if c.get("status") == "connected"]
-    selected: List[Dict[str, Any]] = []
-    if payload.connection_ids:
-        wanted = set(payload.connection_ids)
-        selected = [c for c in all_active if c["id"] in wanted]
-    else:
-        filtered = all_active
-        if payload.engine and payload.engine != "auto":
-            filtered = [c for c in filtered if c.get("engine") == payload.engine]
-        if payload.platforms:
-            wanted_plats = {social_accounts.normalize_platform_id(p) for p in payload.platforms}
-            filtered = [
-                c for c in filtered
-                if social_accounts.normalize_platform_id(c.get("platform") or "") in wanted_plats
-            ]
-        selected = filtered
-
-    # Support direct Upload-Post fallback when no explicit connection row exists yet
-    if not selected and payload.engine == "upload_post":
-        cfg = social_accounts.get_publish_config(include_secrets=True)
-        if cfg.get("upload_post_api_key") and cfg.get("upload_post_user_id"):
-            for plat in (payload.platforms or ["youtube"]):
-                norm_p = social_accounts.normalize_platform_id(plat)
-                selected.append(
-                    peakclips_db.upsert_social_connection(
-                        {
-                            "id": f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
-                            "engine": "upload_post",
-                            "platform": norm_p,
-                            "account_name": f"Upload-Post ({norm_p})",
-                            "handle": cfg["upload_post_user_id"],
-                            "external_id": f"{cfg['upload_post_user_id']}:{norm_p}",
-                            "status": "connected",
-                        },
-                        connection_id=f"upload_post_{norm_p}_{cfg['upload_post_user_id']}",
-                    )
-                )
-
-    if not selected:
-        raise HTTPException(
-            status_code=400,
-            detail="No matching connected social accounts found. Link an account in Auto Publish -> Connections first.",
-        )
+    selected = _resolve_publish_targets(payload.connection_ids, payload.engine, payload.platforms)
 
     pack = payload.viral_pack
     if not pack:
@@ -971,6 +1016,8 @@ async def api_enqueue_publish_posts(payload: QueuePublishPayload):
         overrides["caption"] = payload.caption
     if payload.tags is not None:
         overrides["tags"] = payload.tags
+    if payload.per_platform_captions is not None:
+        overrides["per_platform_captions"] = payload.per_platform_captions
     if payload.meta is not None:
         overrides["meta"] = payload.meta
 
@@ -987,6 +1034,25 @@ async def api_enqueue_publish_posts(payload: QueuePublishPayload):
         dispatch_immediate=(mode in ("now", "draft")),
     )
     return {"posts": posts, "viral_pack": pack}
+
+
+@router.post("/api/publish/bulk-queue")
+async def api_bulk_enqueue_publish_posts(payload: BulkQueuePublishPayload):
+    if not payload.items:
+        raise HTTPException(status_code=400, detail="Select at least one clip to publish or schedule.")
+    selected = _resolve_publish_targets(payload.connection_ids, payload.engine, payload.platforms)
+    result = await asyncio.to_thread(
+        social_publisher.bulk_queue_clips,
+        items=payload.items,
+        connections=selected,
+        mode=payload.mode,
+        scheduled_at=payload.scheduled_at,
+        spacing_hours=payload.spacing_hours,
+        tone=payload.tone,
+        language=payload.language,
+        use_ai=payload.use_ai,
+    )
+    return result
 
 
 @router.post("/api/publish/queue/{post_id}/publish-now")

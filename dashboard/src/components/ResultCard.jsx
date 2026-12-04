@@ -834,7 +834,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         job_id: jobId || '',
-                        clip_filename: clip.filename || '',
+                        clip_filename: clip.filename || (clip.video_url || '').split('?')[0].split('/').pop() || '',
                         clip,
                         connection_ids: selectedConnIds,
                         mode: effMode,
@@ -871,7 +871,7 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
         }
 
         if (!legacyCanPost) {
-            setPostResult({ success: false, msg: "Connect a social account in Auto Publish -> Connections first." });
+            setPostResult({ success: false, msg: "Connect a social account in Auto Publish -> Auto-Publish Settings first." });
             return;
         }
 
@@ -1417,17 +1417,28 @@ export default function ResultCard({ clip, index, jobId, durable, uploadPostKey,
                 footer={
                     (noAccountsConnected || !canPost) ? (
                         <button type="button" onClick={handleConnectAccounts} className="btn-primary rounded-[8px] w-full">
-                            <Link2 size={16} strokeWidth={1.5} /> Connect accounts in Auto Publish
+                            <Link2 size={16} strokeWidth={1.5} /> Open Auto-Publish Settings
                         </button>
                     ) : (
-                        <button
-                            type="button"
-                            onClick={handlePost}
-                            disabled={posting || !canPost}
-                            className="btn-primary rounded-[8px] w-full"
-                        >
-                            {posting ? <><Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {isScheduling ? 'Scheduling…' : 'Publishing…'}</> : <><Share2 size={16} strokeWidth={1.5} /> {isScheduling ? 'Schedule post' : 'Publish now'}</>}
-                        </button>
+                        <div className="flex items-center gap-2 w-full">
+                            {onOpenPublishTab && (
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowModal(false); onOpenPublishTab(); }}
+                                    className="px-3.5 py-2 rounded-[8px] text-xs font-medium bg-white/[0.05] hover:bg-white/[0.1] border border-white/[0.1] text-[#ededed] shrink-0"
+                                >
+                                    Publish Studio →
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={handlePost}
+                                disabled={posting || !canPost}
+                                className="btn-primary rounded-[8px] flex-1"
+                            >
+                                {posting ? <><Loader2 size={16} strokeWidth={1.5} className="animate-spin" /> {isScheduling ? 'Scheduling…' : 'Publishing…'}</> : <><Share2 size={16} strokeWidth={1.5} /> {isScheduling ? 'Schedule post' : 'Publish now'}</>}
+                            </button>
+                        </div>
                     )
                 }
             >

@@ -999,6 +999,14 @@ function App() {
             setStatus('complete');
             stop();
             refreshMe();
+            apiJson('/api/publish/accounts')
+              .then((d) => setPublishConnections(d.connections || []))
+              .catch(() => {});
+            if (autoOpenForCurrentJobRef.current && autoNavigatedJobRef.current !== jobId) {
+              autoNavigatedJobRef.current = jobId;
+              setFocusPublishJobId(jobId);
+              setActiveTab('publish');
+            }
           } else if (data.status === 'failed') {
             setStatus('error');
             const errorMsg = data.error || (data.logs && data.logs.length > 0 ? data.logs[data.logs.length - 1] : "Process failed");
@@ -1153,11 +1161,22 @@ function App() {
   const [autopilotConnected, setAutopilotConnected] = useState(null); // connect outcome, see lib/connectReturn.js
   const [publishConnections, setPublishConnections] = useState([]);
   const [publishJustConnected, setPublishJustConnected] = useState('');
+  const [focusPublishJobId, setFocusPublishJobId] = useState('');
+  const [autoOpenPublish, setAutoOpenPublish] = useState(true);
+  const autoOpenForCurrentJobRef = useRef(true);
+  const autoNavigatedJobRef = useRef('');
 
   useEffect(() => {
-    apiJson('/api/publish/accounts')
-      .then((d) => setPublishConnections(d.connections || []))
-      .catch(() => {});
+    Promise.all([
+      apiJson('/api/publish/accounts').catch(() => ({})),
+      apiJson('/api/publish/settings').catch(() => ({})),
+    ]).then(([accRes, setRes]) => {
+      if (accRes?.connections) setPublishConnections(accRes.connections);
+      if (setRes?.auto_publish && typeof setRes.auto_publish.auto_open_studio === 'boolean') {
+        setAutoOpenPublish(setRes.auto_publish.auto_open_studio);
+        autoOpenForCurrentJobRef.current = setRes.auto_publish.auto_open_studio;
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -1344,6 +1363,8 @@ function App() {
     }
     // Past every gate, so this request is really running: nothing left to resume.
     clearPendingJob();
+    autoOpenForCurrentJobRef.current = data.autoOpenPublish !== false;
+    autoNavigatedJobRef.current = '';
     setStatus('processing');
     setJobError('');
     setLogs(["Starting process..."]);
@@ -2465,7 +2486,19 @@ function App() {
             <div className="h-full overflow-y-auto custom-scrollbar animate-fade">
               <AutoPublishTab
                 justConnectedPlatform={publishJustConnected}
+                focusJobId={focusPublishJobId}
+                liveSessionClips={
+                  jobId && results?.clips?.length
+                    ? {
+                        jobId,
+                        clips: results.clips,
+                        title: results.episode_context?.topic || '',
+                      }
+                    : null
+                }
                 onConnectionsUpdated={setPublishConnections}
+                onNavigateTab={goToTab}
+                onOpenClipInGenerator={() => goToTab('dashboard')}
               />
             </div>
           )}
@@ -2582,6 +2615,7 @@ function App() {
                     onProcess={handleProcess}
                     isProcessing={status === 'processing'}
                     publishConnections={publishConnections}
+                    defaultAutoOpen={autoOpenPublish}
                     onOpenPublishTab={() => goToTab('publish')}
                   />
 
@@ -2921,6 +2955,27 @@ function App() {
                         <span className="text-[#9898a1]">Download what you want to keep, or raise JOB_RETENTION_SECONDS in your env.</span>
                       </div>
                     )}
+                    {status === 'complete' && results?.clips?.length > 0 && (
+                      <div className="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-[10px] bg-brass/10 border border-brass/30 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <Send size={14} className="text-brass shrink-0" />
+                          <span className="text-[#ededed] font-medium">
+                            {results.clips.length} clip(s) staged in Auto Publish Studio with video preview &amp; AI hooks.
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (jobId) setFocusPublishJobId(jobId);
+                            goToTab('publish');
+                          }}
+                          className="btn-primary rounded-[8px] px-3 py-1.5 text-xs shrink-0 inline-flex items-center gap-1.5"
+                        >
+                          <Send size={12} />
+                          Open Publish Studio →
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -2964,7 +3019,10 @@ function App() {
                           onPause={handleClipPause}
                           onBulkSubtitle={handleBulkSubtitles}
                           publishConnections={publishConnections}
-                          onOpenPublishTab={() => goToTab('publish')}
+                          onOpenPublishTab={() => {
+                            if (jobId) setFocusPublishJobId(jobId);
+                            goToTab('publish');
+                          }}
                           clipCount={results.clips.length}
                           bulkProgress={bulkSub}
                         />

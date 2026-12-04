@@ -186,12 +186,23 @@ def build_offline_viral_pack(
 ) -> Dict[str, Any]:
     """Deterministic fallback generator when no AI provider is available."""
     c = clip or {}
-    raw_title = _clean_line(c.get("title") or topic_hint or "The Moment Everyone Missed")
-    hook = _clean_line(c.get("hook_text") or "")
-    description = _clean_line(c.get("description") or "")
+    raw_title = _clean_line(
+        c.get("title")
+        or c.get("video_title_for_youtube_short")
+        or topic_hint
+        or "The Moment Everyone Missed"
+    )
+    hook = _clean_line(c.get("hook_text") or c.get("viral_hook_text") or "")
+    description = _clean_line(
+        c.get("description")
+        or c.get("video_description_for_tiktok")
+        or c.get("video_description_for_instagram")
+        or c.get("context_summary")
+        or ""
+    )
     transcript = _clean_line(c.get("transcript_excerpt") or c.get("transcript") or "")
-    reason = _clean_line(c.get("reason") or c.get("virality_reason") or "")
-    niche = _clean_line(c.get("niche") or c.get("category") or "")
+    reason = _clean_line(c.get("reason") or c.get("virality_reason") or c.get("why") or "")
+    niche = _clean_line(c.get("niche") or c.get("category") or c.get("clip_category") or "")
 
     source_blob = " ".join(p for p in (raw_title, hook, description, transcript, reason, topic_hint) if p)
     lang = language or _detect_dominant_language(source_blob)
@@ -387,10 +398,10 @@ def _build_prompt(
         "6. NEVER use banned AI clichés ('unlock the secrets', 'game-changer', 'dive into', 'revolutionize').\n"
         "7. Tone: " + tone + ". Target platforms: " + platforms_str + ".\n\n"
         "CLIP DATA:\n"
-        f"- Title: {clip.get('title') or topic_hint or 'Untitled clip'}\n"
-        f"- Existing Hook: {clip.get('hook_text') or ''}\n"
-        f"- Description: {clip.get('description') or ''}\n"
-        f"- Virality Reason: {clip.get('reason') or clip.get('virality_reason') or ''}\n"
+        f"- Title: {clip.get('title') or clip.get('video_title_for_youtube_short') or topic_hint or 'Untitled clip'}\n"
+        f"- Existing Hook: {clip.get('hook_text') or clip.get('viral_hook_text') or ''}\n"
+        f"- Description: {clip.get('description') or clip.get('video_description_for_tiktok') or clip.get('context_summary') or ''}\n"
+        f"- Virality Reason: {clip.get('reason') or clip.get('virality_reason') or clip.get('why') or ''}\n"
         f"- Transcript Excerpt: {(clip.get('transcript_excerpt') or clip.get('transcript') or '')[:1600]}\n"
         f"- Extra Topic/Creator Guidance: {topic_hint}\n"
     )
@@ -410,7 +421,19 @@ def generate_viral_pack(
     """Generate a complete viral publishing pack using ai_router with safe offline fallback."""
     c = dict(clip or {})
     source_blob = " ".join(
-        str(c.get(k) or "") for k in ("title", "hook_text", "description", "transcript_excerpt", "transcript")
+        str(c.get(k) or "")
+        for k in (
+            "title",
+            "video_title_for_youtube_short",
+            "hook_text",
+            "viral_hook_text",
+            "description",
+            "video_description_for_tiktok",
+            "context_summary",
+            "why",
+            "transcript_excerpt",
+            "transcript",
+        )
     ) + " " + (topic_hint or "")
     detected_lang = language or _detect_dominant_language(source_blob)
 

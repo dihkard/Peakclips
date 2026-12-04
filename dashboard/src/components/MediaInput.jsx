@@ -33,7 +33,7 @@ const readVideoDuration = (file) => new Promise((resolve) => {
     } catch { resolve(null); }
 });
 
-export default function MediaInput({ onProcess, isProcessing, publishConnections = [], onOpenPublishTab = null }) {
+export default function MediaInput({ onProcess, isProcessing, publishConnections = [], onOpenPublishTab = null, defaultAutoOpen = true }) {
     const { plan, billingEnabled } = useAuth();
     const [youtubeUrlEnabled, setYoutubeUrlEnabled] = useState(true);
     // File upload is the primary path; the link is secondary.
@@ -59,6 +59,14 @@ export default function MediaInput({ onProcess, isProcessing, publishConnections
     const [uploadingChat, setUploadingChat] = useState(false);
     const [fetchLiveChat, setFetchLiveChat] = useState(true);
     const [aiRouteChoice, setAiRouteChoice] = useState('');
+    const [autoOpenPublish, setAutoOpenPublish] = useState(() => {
+        try {
+            const v = localStorage.getItem('peakclips_auto_open_publish');
+            return v === null ? defaultAutoOpen : v !== '0';
+        } catch {
+            return defaultAutoOpen;
+        }
+    });
     const [autoPublishEnabled, setAutoPublishEnabled] = useState(false);
     const [autoPublishMode, setAutoPublishMode] = useState('smart_queue');
     const [autoPublishMaxClips, setAutoPublishMaxClips] = useState(3);
@@ -161,6 +169,7 @@ export default function MediaInput({ onProcess, isProcessing, publishConnections
             fetchLiveChat: mode === 'url' && fetchLiveChat ? '1' : null,
             aiPreset: aiRouteChoice === 'preset:free' ? 'free' : null,
             aiProvider: aiRouteChoice && !aiRouteChoice.startsWith('preset:') ? aiRouteChoice : null,
+            autoOpenPublish,
             autoPublish: autoPublishEnabled
                 ? {
                     enabled: true,
@@ -175,6 +184,7 @@ export default function MediaInput({ onProcess, isProcessing, publishConnections
             localStorage.setItem('os_auto_hook', autoHook ? '1' : '0');
             localStorage.setItem('os_auto_hook_style_v2', autoHookStyle);
             localStorage.setItem('os_layout', layout);
+            localStorage.setItem('peakclips_auto_open_publish', autoOpenPublish ? '1' : '0');
         } catch { /* ignore */ }
         if (mode === 'url' && url) {
             onProcess({ type: 'url', payload: url, acknowledged: true, outputFormat, ...advanced });
@@ -594,27 +604,49 @@ export default function MediaInput({ onProcess, isProcessing, publishConnections
                     </span>
                 </label>
 
-                <div className="mt-3 rounded-[10px] bg-white/[0.02] border border-white/[0.08] px-3.5 py-2.5">
+                <div className="mt-3 rounded-[10px] bg-white/[0.02] border border-white/[0.08] px-3.5 py-2.5 space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2 min-w-0">
-                            <Send size={14} className="text-brass shrink-0" />
+                            <Send size={14} className="text-brass shrink-0" aria-hidden="true" />
                             <div className="min-w-0">
                                 <div className="text-xs font-medium text-[#ededed]">
-                                    Auto-publish generated clips
+                                    Send clips to Publish Studio automatically
                                 </div>
                                 <div className="text-[11px] text-[#9898a1] truncate">
-                                    Generate AI viral hooks, titles, captions &amp; # hashtags and send straight to social accounts.
+                                    Automatically opens Clips &amp; Publish once finished so clips are ready with hooks &amp; #tags.
                                 </div>
                             </div>
                         </div>
-                        <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                        <label htmlFor="mi-auto-open-publish" className="relative inline-flex items-center cursor-pointer shrink-0">
                             <input
+                                id="mi-auto-open-publish"
+                                type="checkbox"
+                                className="sr-only peer"
+                                checked={autoOpenPublish}
+                                onChange={(e) => setAutoOpenPublish(e.target.checked)}
+                            />
+                            <div className="w-9 h-5 bg-white/[0.14] rounded-full peer peer-checked:bg-brass transition-[background-color] duration-150 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-150 peer-checked:after:translate-x-4" />
+                        </label>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
+                        <div className="min-w-0 pl-5">
+                            <div className="text-xs font-medium text-[#ededed]">
+                                Auto-publish generated clips
+                            </div>
+                            <div className="text-[11px] text-[#9898a1] truncate">
+                                Generate AI viral hooks, titles, captions &amp; # hashtags and post in background automatically.
+                            </div>
+                        </div>
+                        <label htmlFor="mi-auto-publish-bg" className="relative inline-flex items-center cursor-pointer shrink-0">
+                            <input
+                                id="mi-auto-publish-bg"
                                 type="checkbox"
                                 className="sr-only peer"
                                 checked={autoPublishEnabled}
                                 onChange={(e) => setAutoPublishEnabled(e.target.checked)}
                             />
-                            <div className="w-9 h-5 bg-white/[0.14] rounded-full peer peer-checked:bg-brass transition-colors after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-4" />
+                            <div className="w-9 h-5 bg-white/[0.14] rounded-full peer peer-checked:bg-brass transition-[background-color] duration-150 after:content-[''] after:absolute after:top-0.5 after:left-0.5 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-transform after:duration-150 peer-checked:after:translate-x-4" />
                         </label>
                     </div>
 

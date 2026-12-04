@@ -19,9 +19,10 @@ import hmac
 import json
 import logging
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, Iterable, List, Optional, Sequence
+from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 
 import httpx
 
@@ -83,24 +84,53 @@ def compute_smart_slots(
     return slots[:count]
 
 
+def _extract_clip_filename(clip: Dict[str, Any]) -> str:
+    """Resolve filename from explicit `filename` field or `/videos/...` / `url` path."""
+    fn = str(clip.get("filename") or "").strip()
+    if fn:
+        return Path(fn).name
+    for key in ("video_url", "url", "download_url"):
+        raw = str(clip.get(key) or "").split("?", 1)[0].split("#", 1)[0].strip()
+        if raw and "/" in raw:
+            name = Path(raw).name
+            if name.lower().endswith((".mp4", ".mov", ".webm")):
+                return name
+    return ""
+
+
+def _parse_video_url_relpath(raw_url: str) -> Optional[Tuple[str, str]]:
+    """Extract (job_id, filename) from `/videos/{job_id}/{filename}` or `/output/{job_id}/{filename}`."""
+    clean = str(raw_url or "").split("?", 1)[0].split("#", 1)[0].strip()
+    for prefix in ("/videos/", "/output/"):
+        if clean.startswith(prefix):
+            rest = clean[len(prefix):].strip("/")
+            parts = rest.split("/", 1)
+            if len(parts) == 2 and parts[0] and parts[1]:
+                return parts[0], Path(parts[1]).name
+    return None
+
+
 def resolve_clip_file_path(clip: Dict[str, Any], *, job_id: str = "", job: Optional[Dict[str, Any]] = None) -> Optional[str]:
     """Locate the rendered clip MP4 on disk safely."""
     candidates: List[Path] = []
-    raw_fp = str(clip.get("file_path") or "").strip()
+    output_root = Path(os.environ.get("OUTPUT_DIR") or "output")
+    raw_fp = str(clip.get("file_path") or clip.get("video_path") or "").strip()
     if raw_fp:
         candidates.append(Path(raw_fp))
-    filename = str(clip.get("filename") or "").strip()
+    filename = _extract_clip_filename(clip)
     output_dir = str((job or {}).get("output_dir") or "").strip()
     if output_dir and filename:
-        candidates.append(Path(output_dir) / Path(filename).name)
+        candidates.append(Path(output_dir) / filename)
     if job_id and filename:
-        candidates.append(Path("output") / job_id / Path(filename).name)
-    raw_url = str(clip.get("url") or "").strip()
-    if raw_url.startswith("/output/"):
-        rel = raw_url.lstrip("/")
-        candidates.append(Path(rel))
-    elif filename:
-        candidates.append(Path("output") / Path(filename).name)
+        candidates.append(output_root / job_id / filename)
+    for key in ("video_url", "url", "download_url"):
+        parsed = _parse_video_url_relpath(str(clip.get(key) or ""))
+        if parsed:
+            u_job, u_file = parsed
+            candidates.append(output_root / u_job / u_file)
+            candidates.append(Path("output") / u_job / u_file)
+    if filename:
+        candidates.append(output_root / filename)
 
     for cand in candidates:
         try:
@@ -117,13 +147,14 @@ def build_public_clip_url(
     job_id: str = "",
     public_base_url: str = "",
 ) -> Optional[str]:
-    """Compute shareable clip URL when PEAKCLIPS_PUBLIC_URL / public_base_url is set."""
-    url = str(clip.get("url") or clip.get("download_url") or "").strip()
+    """Compute shareable clip URL matching Peakclips' `/videos/{job_id}/{filename}` route."""
+    url = str(clip.get("video_url") or clip.get("url") or clip.get("download_url") or "").strip()
     if url.startswith(("http://", "https://")):
         return url
     base = (public_base_url or os.environ.get("PEAKCLIPS_PUBLIC_URL") or "").strip().rstrip("/")
-    if not url and job_id and clip.get("filename"):
-        url = f"/output/{job_id}/{Path(str(clip['filename'])).name}"
+    fn = _extract_clip_filename(clip)
+    if not url and job_id and fn:
+        url = f"/videos/{job_id}/{fn}"
     if base and url.startswith("/"):
         return f"{base}{url}"
     return url or None
@@ -387,12 +418,15 @@ def queue_clip_for_connections(
                 log.warning("Pre-upload to Postiz failed (will retry per post): %s", exc)
 
     results: List[Dict[str, Any]] = []
+    per_plat = overrides.get("per_platform_captions") if isinstance(overrides.get("per_platform_captions"), dict) else {}
+    resolved_fn = _extract_clip_filename(clip) or (Path(clip_path).name if clip_path else "")
     for conn in connections:
         plat = social_accounts.normalize_platform_id(str(conn.get("platform") or ""))
         copy_info = viral_copy.pick_caption_for_platform(viral_pack, plat)
-        title = str(overrides.get("title") or copy_info.get("title") or viral_pack.get("youtube_title") or "")
-        caption = str(overrides.get("caption") or copy_info.get("caption") or viral_pack.get("tiktok_caption") or "")
-        tags = list(overrides.get("tags") or copy_info.get("tags") or viral_pack.get("hashtags") or [])
+        plat_ovr = per_plat.get(plat) if isinstance(per_plat.get(plat), dict) else {}
+        title = str(plat_ovr.get("title") or overrides.get("title") or copy_info.get("title") or viral_pack.get("youtube_title") or "")
+        caption = str(plat_ovr.get("caption") or overrides.get("caption") or copy_info.get("caption") or viral_pack.get("tiktok_caption") or "")
+        tags = list(plat_ovr.get("tags") or overrides.get("tags") or copy_info.get("tags") or viral_pack.get("hashtags") or [])
 
         queue_status = "scheduled" if (mode_norm in ("schedule", "smart_queue") and scheduled_at) else (
             "queued" if mode_norm in ("now", "draft") else "scheduled"
@@ -412,7 +446,7 @@ def queue_clip_for_connections(
         row = peakclips_db.enqueue_publish_post(
             {
                 "job_id": job_id,
-                "clip_filename": str(clip.get("filename") or Path(clip_path).name if clip_path else clip.get("filename") or ""),
+                "clip_filename": resolved_fn,
                 "clip_path": clip_path or "",
                 "clip_url": clip_url or "",
                 "connection_id": conn["id"],
@@ -607,3 +641,296 @@ async def scheduler_loop(stop_event: Optional[asyncio.Event] = None) -> None:
         except Exception as exc:
             log.warning("Auto-Publish scheduler tick error: %s", exc)
         await asyncio.sleep(SCHEDULER_POLL_SECONDS)
+
+
+def _normalize_score(raw_score: Any) -> Optional[float]:
+    if raw_score is None:
+        return None
+    try:
+        val = float(raw_score)
+        if val <= 1.0:
+            return round(val * 10.0, 1)
+        if val > 10.0:
+            return round(val / 10.0, 1)
+        return round(val, 1)
+    except Exception:
+        return None
+
+
+def _clip_style_rank(filename: str) -> Tuple[int, int]:
+    """Prefer clean styled versions (subtitled / hooked / recut) over raw or watermarked."""
+    wm = 0 if filename.startswith("wm_") else 1
+    styled = 1 if filename.startswith(("subtitled_", "hooked_", "recut_", "hook_")) else 0
+    return (wm, styled)
+
+
+def list_publishable_clips(
+    *,
+    job_id: Optional[str] = None,
+    limit: int = 80,
+    output_root: Optional[str] = None,
+    db_path: Optional[str] = None,
+) -> Dict[str, Any]:
+    """
+    Discover all rendered clips across video jobs (completed or partially rendered on disk)
+    and Live Studio sessions, cross-referenced with publish_queue delivery history.
+    """
+    root = Path(output_root or os.environ.get("OUTPUT_DIR") or "output")
+    job_records = {r["job_id"]: r for r in peakclips_db.list_job_records(limit=100, db_path=db_path)}
+    queue_posts = peakclips_db.list_publish_posts(limit=400, db_path=db_path)
+
+    # Index publish history by (job_id, clip_filename)
+    posts_by_clip: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+    for p in queue_posts:
+        k = (str(p.get("job_id") or ""), str(p.get("clip_filename") or ""))
+        posts_by_clip.setdefault(k, []).append(
+            {
+                "id": p.get("id"),
+                "platform": p.get("platform"),
+                "engine": p.get("engine"),
+                "status": p.get("status"),
+                "scheduled_at": p.get("scheduled_at"),
+                "post_url": p.get("post_url"),
+                "last_error": p.get("last_error"),
+            }
+        )
+
+    clips: List[Dict[str, Any]] = []
+    batches_map: Dict[str, Dict[str, Any]] = {}
+
+    if root.is_dir():
+        job_dirs = [d for d in root.iterdir() if d.is_dir() and d.name not in ("thumbnails",)]
+        job_dirs.sort(key=lambda d: d.stat().st_mtime, reverse=True)
+        for jdir in job_dirs:
+            jid = jdir.name
+            if job_id and jid != job_id:
+                continue
+            meta_files = sorted(jdir.glob("*_metadata.json"), key=lambda p: p.stat().st_mtime, reverse=True)
+            meta_obj: Dict[str, Any] = {}
+            base_name = ""
+            if meta_files:
+                base_name = meta_files[0].name.replace("_metadata.json", "")
+                try:
+                    loaded = json.loads(meta_files[0].read_text(encoding="utf-8"))
+                    if isinstance(loaded, dict):
+                        meta_obj = loaded
+                except Exception:
+                    meta_obj = {}
+
+            shorts = meta_obj.get("shorts") if isinstance(meta_obj.get("shorts"), list) else []
+            source_file_name = f"{base_name}.mp4" if base_name else ""
+
+            # Group candidate clip files on disk by clip number so we surface only the newest styled render per clip
+            grouped: Dict[str, List[Path]] = {}
+            for fp in jdir.glob("*.mp4"):
+                fname = fp.name
+                if fname.startswith(("temp_", ".")) or fname == source_file_name:
+                    continue
+                try:
+                    if fp.stat().st_size < 4096:
+                        continue
+                except OSError:
+                    continue
+                m = re.search(r"_clip_(\d+)\.mp4$", fname)
+                bucket_key = f"clip_{m.group(1)}" if m else fname
+                grouped.setdefault(bucket_key, []).append(fp)
+
+            if not grouped:
+                continue
+
+            rec = job_records.get(jid) or {}
+            ep_ctx = meta_obj.get("episode_context") if isinstance(meta_obj.get("episode_context"), dict) else {}
+            batch_title = (
+                ep_ctx.get("topic")
+                or (base_name.replace("_", " ") if base_name else "")
+                or rec.get("title")
+                or jid
+            )
+            batch_clips: List[Dict[str, Any]] = []
+
+            def _sort_bucket(k: str) -> Tuple[int, str]:
+                m = re.match(r"clip_(\d+)$", k)
+                return (int(m.group(1)), k) if m else (9999, k)
+
+            for bkey in sorted(grouped.keys(), key=_sort_bucket):
+                candidates = grouped[bkey]
+                best_fp = max(candidates, key=lambda p: (_clip_style_rank(p.name), p.stat().st_mtime))
+                fname = best_fp.name
+                m = re.search(r"_clip_(\d+)\.mp4$", fname)
+                clip_idx = int(m.group(1)) - 1 if m else len(batch_clips)
+                short_meta = shorts[clip_idx] if 0 <= clip_idx < len(shorts) and isinstance(shorts[clip_idx], dict) else {}
+
+                start_sec = float(short_meta.get("start") or 0.0)
+                end_sec = float(short_meta.get("end") or 0.0)
+                duration = round(max(0.0, end_sec - start_sec), 1) if end_sec > start_sec else None
+                raw_score = (
+                    short_meta.get("overall_score")
+                    or (short_meta.get("scores") or {}).get("overall")
+                    or short_meta.get("predicted_score")
+                )
+
+                title = (
+                    short_meta.get("video_title_for_youtube_short")
+                    or short_meta.get("title")
+                    or f"{batch_title} — Clip {clip_idx + 1}"
+                )
+                hook = str(short_meta.get("viral_hook_text") or short_meta.get("hook_text") or "").strip()
+                desc_tt = str(short_meta.get("video_description_for_tiktok") or "").strip()
+                desc_ig = str(short_meta.get("video_description_for_instagram") or "").strip()
+                why = str(short_meta.get("why") or short_meta.get("context_summary") or "").strip()
+
+                records = posts_by_clip.get((jid, fname)) or []
+                mtime = datetime.fromtimestamp(best_fp.stat().st_mtime, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+                clip_item = {
+                    "id": f"{jid}::{fname}",
+                    "source_type": "job",
+                    "job_id": jid,
+                    "clip_index": clip_idx,
+                    "filename": fname,
+                    "file_path": str(best_fp.resolve()),
+                    "video_url": f"/videos/{jid}/{fname}",
+                    "batch_title": batch_title,
+                    "title": title,
+                    "hook_text": hook,
+                    "description": desc_tt or desc_ig or why,
+                    "video_description_for_tiktok": desc_tt,
+                    "video_description_for_instagram": desc_ig,
+                    "why": why,
+                    "overall_score": _normalize_score(raw_score),
+                    "duration": duration,
+                    "output_format": str(meta_obj.get("output_format") or "9:16"),
+                    "is_subtitled": "subtitled_" in fname,
+                    "is_hooked": "hooked_" in fname or "hook_" in fname,
+                    "size_bytes": best_fp.stat().st_size,
+                    "created_at": mtime,
+                    "publish_records": records,
+                }
+                batch_clips.append(clip_item)
+                clips.append(clip_item)
+
+            batches_map[jid] = {
+                "id": jid,
+                "title": batch_title,
+                "source_type": "job",
+                "output_format": str(meta_obj.get("output_format") or "9:16"),
+                "clip_count": len(batch_clips),
+                "updated_at": batch_clips[0]["created_at"] if batch_clips else rec.get("updated_at") or "",
+            }
+
+    # Include ready Live Studio clips
+    if not job_id or str(job_id).startswith("live_"):
+        try:
+            live_sessions = peakclips_db.list_live_sessions(limit=20, db_path=db_path)
+            for sess in live_sessions:
+                sid = sess["session_id"]
+                live_jid = f"live_{sid}"
+                if job_id and job_id != live_jid:
+                    continue
+                lclips = peakclips_db.list_live_clips(sid, db_path=db_path)
+                sess_items: List[Dict[str, Any]] = []
+                for lc in lclips:
+                    if lc.get("status") != "ready":
+                        continue
+                    vpath = str(lc.get("video_path") or "").strip()
+                    if vpath and not Path(vpath).is_file():
+                        continue
+                    fname = Path(vpath).name if vpath else f"{lc['clip_id']}.mp4"
+                    records = posts_by_clip.get((live_jid, fname)) or []
+                    c_item = {
+                        "id": f"{live_jid}::{fname}",
+                        "source_type": "live",
+                        "job_id": live_jid,
+                        "clip_index": 0,
+                        "filename": fname,
+                        "file_path": vpath,
+                        "video_url": str(lc.get("video_url") or ""),
+                        "thumbnail_url": str(lc.get("thumbnail_url") or ""),
+                        "batch_title": sess.get("title") or f"Live Session {sid[:8]}",
+                        "title": lc.get("title") or f"Live Highlight {lc['clip_id'][:6]}",
+                        "hook_text": "",
+                        "description": lc.get("context_summary") or lc.get("why") or "",
+                        "why": lc.get("why") or "",
+                        "transcript_excerpt": lc.get("transcript_excerpt") or "",
+                        "overall_score": _normalize_score(lc.get("overall_score")),
+                        "duration": None,
+                        "output_format": "9:16",
+                        "is_subtitled": False,
+                        "is_hooked": False,
+                        "size_bytes": Path(vpath).stat().st_size if vpath and Path(vpath).is_file() else 0,
+                        "created_at": str(lc.get("created_at") or ""),
+                        "publish_records": records,
+                    }
+                    sess_items.append(c_item)
+                    clips.append(c_item)
+                if sess_items:
+                    batches_map[live_jid] = {
+                        "id": live_jid,
+                        "title": sess.get("title") or "Live Studio",
+                        "source_type": "live",
+                        "output_format": "9:16",
+                        "clip_count": len(sess_items),
+                        "updated_at": sess_items[0]["created_at"],
+                    }
+        except Exception as exc:
+            log.warning("Could not scan Live Studio clips for Auto Publish: %s", exc)
+
+    clips.sort(key=lambda c: str(c.get("created_at") or ""), reverse=True)
+    clips = clips[: max(1, min(int(limit), 200))]
+    batches = sorted(batches_map.values(), key=lambda b: str(b.get("updated_at") or ""), reverse=True)
+    return {"batches": batches, "clips": clips, "total_clips": len(clips)}
+
+
+def bulk_queue_clips(
+    *,
+    items: Sequence[Dict[str, Any]],
+    connections: Sequence[Dict[str, Any]],
+    mode: str = "smart_queue",
+    scheduled_at: Optional[str] = None,
+    spacing_hours: float = 4.0,
+    tone: str = "bold",
+    language: Optional[str] = None,
+    use_ai: bool = True,
+    db_path: Optional[str] = None,
+    transport: Optional[httpx.BaseTransport] = None,
+) -> Dict[str, Any]:
+    """Queue multiple selected clips in one operation with staggered peak-hour slots."""
+    mode_norm = str(mode or "smart_queue").strip().lower()
+    slots = compute_smart_slots(len(items), spacing_hours=spacing_hours) if mode_norm == "smart_queue" else []
+
+    queued_posts: List[Dict[str, Any]] = []
+    for idx, entry in enumerate(items):
+        clip = dict(entry.get("clip") or entry)
+        jid = str(entry.get("job_id") or clip.get("job_id") or "")
+        pack = entry.get("viral_pack")
+        if not pack:
+            pack = viral_copy.generate_viral_pack(
+                clip,
+                topic_hint=str(entry.get("topic_hint") or ""),
+                tone=tone,
+                language=language if (language and language.lower() != "auto") else None,
+                target_platforms=[c.get("platform") for c in connections],
+                use_ai=use_ai,
+                transport=transport,
+            )
+        sched = slots[idx] if idx < len(slots) else scheduled_at
+        overrides = {
+            k: entry[k]
+            for k in ("title", "caption", "tags", "per_platform_captions")
+            if entry.get(k) is not None
+        }
+        posts = queue_clip_for_connections(
+            clip=clip,
+            viral_pack=pack,
+            connections=connections,
+            mode="schedule" if mode_norm == "smart_queue" else mode_norm,
+            scheduled_at=sched,
+            job_id=jid,
+            custom_overrides=overrides,
+            dispatch_immediate=(mode_norm in ("now", "draft")),
+            db_path=db_path,
+            transport=transport,
+        )
+        queued_posts.extend(posts)
+
+    return {"clip_count": len(items), "post_count": len(queued_posts), "posts": queued_posts}
+
