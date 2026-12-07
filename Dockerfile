@@ -41,7 +41,7 @@ RUN if [ "$GPU" != "1" ]; then \
 # version, from the lock) and fails unless the CUDA provider is compiled in.
 # get_available_providers() lists what the build has, no GPU needed at build time.
 RUN if [ "$GPU" = "1" ]; then LOCK=requirements-gpu.lock; else LOCK=requirements-cpu.lock; fi \
- && pip install --no-cache-dir --no-deps -r "$LOCK" \
+ && pip install --no-cache-dir --default-timeout=120 --retries=5 --no-deps -r "$LOCK" \
  && if [ "$GPU" = "1" ]; then \
       pip install --no-cache-dir --no-deps --force-reinstall \
         "$(grep -E '^onnxruntime-gpu==' requirements-gpu.lock)" \
@@ -177,9 +177,11 @@ RUN chown -R appuser:appuser /app /tmp/Ultralytics /opt/models
 # Switch to non-root user
 USER appuser
 
-# Pre-download YOLO model outside /app so bind-mounting .:/app in compose never hides it
-RUN python -c "from ultralytics import YOLO; YOLO('/opt/models/yolov8n.pt')"
+# Pre-download YOLO and BlazeFace models outside /app so bind-mounting .:/app in compose never hides them
+RUN python -c "from ultralytics import YOLO; YOLO('/opt/models/yolov8n.pt')" \
+ && python -c "import urllib.request; urllib.request.urlretrieve('https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', '/opt/models/blaze_face_short_range.tflite')"
 ENV YOLO_MODEL_PATH=/opt/models/yolov8n.pt
+ENV MEDIAPIPE_FACE_MODEL_PATH=/opt/models/blaze_face_short_range.tflite
 
 # Expose FastAPI port
 EXPOSE 8000
