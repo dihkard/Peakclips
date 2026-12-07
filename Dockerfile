@@ -14,6 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt requirements-billing.txt requirements-cpu.lock requirements-gpu.lock ./
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=8
 RUN pip install --no-cache-dir pip==26.3
 # torch from PyPI bundles ~16 CUDA/triton wheels (several GB) even when nothing
 # will ever use a GPU. CPU builds take the same versions from PyTorch's CPU
@@ -147,7 +148,7 @@ ENV LD_LIBRARY_PATH=/opt/venv/lib/python3.11/site-packages/nvidia/cublas/lib:/op
 ENV NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
 
 # Latest yt-dlp (nightly — it updates frequently) plus its helper plugin.
-RUN pip install --upgrade --pre --no-cache-dir "yt-dlp[default]" bgutil-ytdlp-pot-provider
+RUN pip install --upgrade --pre --no-cache-dir --default-timeout=120 --retries=8 "yt-dlp[default]" bgutil-ytdlp-pot-provider
 
 # Copy application code
 COPY . .
