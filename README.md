@@ -1,17 +1,14 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
-  <img alt="Peakclips. Long streams in. Short clips out." src=".github/assets/banner-light.svg" width="100%">
-</picture>
+<img alt="Peakclips. Long streams in. Short clips out. Three vertical clips fan out beside the logo: Shroud, Tarik and Kai Cenat." src=".github/assets/banner.png" width="100%">
 
 <p align="center">
   Peakclips finds the best moments in a long stream, podcast or VOD and turns them into finished vertical, square and wide clips, right on your own machine.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d9963f?style=flat-square&labelColor=111113"></a>
-  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-d9963f?style=flat-square&logo=python&logoColor=f4f1ea&labelColor=111113">
-  <img alt="Runs with Docker Compose" src="https://img.shields.io/badge/docker-compose-d9963f?style=flat-square&logo=docker&logoColor=f4f1ea&labelColor=111113">
-  <img alt="MCP server with 8 tools" src="https://img.shields.io/badge/MCP-8_tools-d9963f?style=flat-square&labelColor=111113">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-FFE500?style=flat-square&labelColor=09090d"></a>
+  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-FFE500?style=flat-square&logo=python&logoColor=f4f1ea&labelColor=09090d">
+  <img alt="Runs with Docker Compose" src="https://img.shields.io/badge/docker-compose-FFE500?style=flat-square&logo=docker&logoColor=f4f1ea&labelColor=09090d">
+  <img alt="MCP server with 8 tools" src="https://img.shields.io/badge/MCP-8_tools-FFE500?style=flat-square&labelColor=09090d">
 </p>
 
 <p align="center">
@@ -24,7 +21,9 @@
 
 <br>
 
-<img alt="Six vertical clips Peakclips cut from one podcast episode, playing side by side, each with a hook title and word-timed captions." src=".github/assets/clips-reel.webp" width="100%">
+<img alt="Six vertical clips Peakclips made from Twitch streams by Ninja, Shroud, Tarik, Kai Cenat and xQc, playing side by side. Each has the game on top, the streamer's webcam enlarged below, a hook title and word-timed captions." src=".github/assets/clips-reel.webp" width="100%">
+
+<sub>Source clips from the public Twitch channels of Tarik, Shroud, xQc, Ninja and Kai Cenat, used only to show the output. All rights stay with the streamers.</sub>
 
 ## Why Peakclips
 
@@ -41,7 +40,7 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
 
 <br>
 
-<img alt="A 16:9 source video of a creator talking to camera playing next to the 9:16 clip Peakclips cut from it, with the face tracked and centered." src=".github/assets/reframe.webp" width="100%">
+<img alt="A 16:9 Valorant stream from Tarik with the webcam outlined in purple and the game in yellow, next to the 9:16 clip Peakclips made from it: the whole game on top and Tarik's webcam enlarged below." src=".github/assets/reframe.webp" width="100%">
 
 ## Features
 
@@ -88,15 +87,15 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
   </tr>
 </table>
 
-<img alt="The same podcast clip playing five times, each with a different caption style: Default, Hormozi, Lime box, One word and Pill." src=".github/assets/captions.webp" width="100%">
+<img alt="A vertical Tarik clip that switches between five caption styles, Default, Hormozi, Lime box, One word and Pill, while a list beside it highlights the active one." src=".github/assets/captions.webp" width="100%">
 
 ## The studio
 
 Every clip opens in a full editor. Fix the cut from the transcript, swap the caption style, change the frame, and render again without starting a new job.
 
-<img alt="The Peakclips clip editor: the full source video and transcript on the left, the finished 9:16 clip with captions in the middle, and the segment list on the right." src=".github/assets/showcase-editor.png" width="100%">
+<img alt="The Peakclips editor playing a Tarik clip: the Twitch source and its transcript on the left, with each word lighting up as it is said, the 9:16 clip in the middle, and a cursor switching caption presets on the right before clicking re-render." src=".github/assets/studio-editor.webp" width="100%">
 
-<img alt="Two Peakclips screens: the subtitle editor with its style presets, and a ranked clip card with a viral score, platform titles and one-click actions." src=".github/assets/showcase-details.png" width="100%">
+<img alt="The Peakclips clip list with Tarik, Shroud, xQc, Ninja and Kai Cenat clips. A cursor opens three of them in turn, each with its title, YouTube and TikTok captions and the clip's audio energy, then clicks post and a toast confirms it is queued for TikTok, YouTube Shorts and Instagram Reels." src=".github/assets/studio-clips.webp" width="100%">
 
 ## System map
 
