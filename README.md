@@ -36,12 +36,12 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
-  <img alt="Four steps. Listen: reads audio energy, chat spikes and on-screen motion. Choose: scores each moment and keeps the setup with the payoff. Frame: tracks faces and reframes to 9:16, 1:1 or 16:9. Finish: adds word-timed captions and titles, then posts." src=".github/assets/how-it-works-light.svg" width="100%">
+  <img alt="Four steps. Listen: reads audio energy, chat spikes and on-screen motion. Choose: scores each moment and keeps the setup with the payoff. Frame: finds the speaker and reframes to 9:16, 1:1 or 16:9. Finish: adds word-timed captions and titles, then posts." src=".github/assets/how-it-works-light.svg" width="100%">
 </picture>
 
 <br>
 
-<img alt="A 16:9 source video of a creator talking to camera playing next to the 9:16 clip Peakclips cut from it, with the face tracked and centered." src=".github/assets/reframe.webp" width="100%">
+<img alt="A 16:9 source video of a creator talking to camera, with brass corners marking the 9:16 window Peakclips cut, playing next to the finished vertical clip." src=".github/assets/reframe.webp" width="100%">
 
 ## Features
 
@@ -88,7 +88,7 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
   </tr>
 </table>
 
-<img alt="The same podcast clip playing five times, each with a different caption style: Default, Hormozi, Lime box, One word and Pill." src=".github/assets/captions.webp" width="100%">
+<img alt="A vertical podcast clip that switches between five caption styles, Default, Hormozi, Lime box, One word and Pill, with the active style highlighted in a list beside it." src=".github/assets/captions.webp" width="100%">
 
 ## The studio
 
@@ -231,6 +231,8 @@ Peakclips is in active development by one person, so expect things to change bet
 ## License
 
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+The README artwork follows [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (@heydamir), CC BY 4.0.
 
 <br>
 
