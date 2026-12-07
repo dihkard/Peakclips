@@ -93,9 +93,9 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
 
 Every clip opens in a full editor. Fix the cut from the transcript, swap the caption style, change the frame, and render again without starting a new job.
 
-<img alt="The Peakclips clip editor: the full source video and transcript on the left, the finished 9:16 clip with captions in the middle, and the segment list on the right." src=".github/assets/showcase-editor.png" width="100%">
+<img alt="The Peakclips editor playing a Tarik clip: the Twitch source and its transcript on the left, with each word lighting up as it is said, the 9:16 clip in the middle, and a cursor switching caption presets on the right before clicking re-render." src=".github/assets/studio-editor.webp" width="100%">
 
-<img alt="Two Peakclips screens: the subtitle editor with its style presets, and a ranked clip card with a viral score, platform titles and one-click actions." src=".github/assets/showcase-details.png" width="100%">
+<img alt="The Peakclips clip list with Tarik, Shroud, xQc, Ninja and Kai Cenat clips. A cursor opens three of them in turn, each with its title, YouTube and TikTok captions and the clip's audio energy, then clicks post and a toast confirms it is queued for TikTok, YouTube Shorts and Instagram Reels." src=".github/assets/studio-clips.webp" width="100%">
 
 ## System map
 
