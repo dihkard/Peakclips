@@ -19,9 +19,11 @@ RUN pip install --no-cache-dir pip==26.3
 # torch from PyPI bundles ~16 CUDA/triton wheels (several GB) even when nothing
 # will ever use a GPU. CPU builds take the same versions from PyTorch's CPU
 # index first (keep the two pins in step with requirements.txt).
+# Install only torch/torchvision from the PyTorch CPU index (--no-deps);
+# requirements-cpu.lock installs all shared transitive dependencies from PyPI cleanly.
 ARG GPU=0
 RUN if [ "$GPU" != "1" ]; then \
-      pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu \
+      pip install --no-cache-dir --no-deps --index-url https://download.pytorch.org/whl/cpu \
         torch==2.11.0 torchvision==0.26.0; \
     fi
 # Every other Python package comes from a full lock (direct and transitive
