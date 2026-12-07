@@ -38,6 +38,8 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
   <img alt="Four steps. Listen: reads audio energy, chat spikes and on-screen motion. Choose: scores each moment and keeps the setup with the payoff. Frame: tracks faces and reframes to 9:16, 1:1 or 16:9. Finish: adds word-timed captions and titles, then posts." src=".github/assets/how-it-works-light.svg" width="100%">
 </picture>
 
+<br>
+
 <img alt="A 16:9 source frame of a creator talking to camera, and the 9:16 clip Peakclips cut from it with the face tracked and centered." src=".github/assets/reframe.png" width="100%">
 
 ## Features
