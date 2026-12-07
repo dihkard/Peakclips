@@ -23,7 +23,9 @@ def test_remotion_compositions_and_lib_match_dashboard():
         assert rem_files == dash_files, f"File mismatch in {sub}: remotion={rem_files} dashboard={dash_files}"
 
         for name in sorted(rem_files):
-            assert (rem_dir / name).read_bytes() == (dash_dir / name).read_bytes(), (
+            rem_bytes = (rem_dir / name).read_bytes().replace(b"\r\n", b"\n")
+            dash_bytes = (dash_dir / name).read_bytes().replace(b"\r\n", b"\n")
+            assert rem_bytes == dash_bytes, (
                 f"Drift detected between remotion/src/{sub}/{name} and dashboard/src/remotion/{sub}/{name}"
             )
             checked += 1

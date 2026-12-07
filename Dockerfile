@@ -151,6 +151,7 @@ RUN pip install --upgrade --pre --no-cache-dir "yt-dlp[default]" bgutil-ytdlp-po
 
 # Copy application code
 COPY . .
+RUN sed -i 's/\r$//' /app/bin/* && chmod +x /app/bin/*
 
 # Every ffmpeg the app starts goes through bin/ffmpeg, which caps its decoder
 # and filter threads (docs/architecture/jobs-and-deploys.md). Uncapped, each
