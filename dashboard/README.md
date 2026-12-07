@@ -1,16 +1,27 @@
-# React + Vite
+# Peakclips Studio Dashboard
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+React 18 + Vite frontend for the Peakclips landing pages, `#app` clipping workspace, Live Studio, and Auto Publish dashboard.
 
-Currently, two official plugins are available:
+## Structure
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+- `src/App.jsx` — Studio workspace shell, generator workflow, editor overlay, and navigation
+- `src/hooks/useJobRunner.js` — Job polling loop and pending-job recovery
+- `src/components/publish/` — Modular publishing UI (`PublishStudioView.jsx`, `ConnectionsSettingsView.jsx`, `ClipStudioCard.jsx`, `PostComposerPanel.jsx`, `PublishQueuePanel.jsx`, `PublishPrimitives.jsx`, `constants.js`)
+- `src/lib/` — API client, media tokens, platform metadata, and browser rendering helpers
+- `src/remotion/` — Shared Remotion compositions kept in sync with `../remotion/src/`
+- `seo/` & `vite-plugin-seo.js` — Static SEO landing and legal page generation at build time
 
-## React Compiler
+## Development & Build
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+Set the backend and render-service proxy targets when running outside Docker:
 
-## Expanding the ESLint configuration
+```bash
+VITE_PROXY_TARGET=http://127.0.0.1:8000 VITE_RENDER_TARGET=http://127.0.0.1:3100 npm run dev
+```
 
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Verify formatting, linting, and production bundling:
+
+```bash
+npm run lint
+npm run build
+```

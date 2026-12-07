@@ -130,21 +130,26 @@ Open **http://localhost:5175**. The API runs on port 8000.
 Needs Python 3.11+, Node.js 18+ and `ffmpeg` on your `PATH`.
 
 ```bash
-# backend
+# 1. backend (port 8000)
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app:app --host 127.0.0.1 --port 8000
 
-# frontend, in a second terminal
+# 2. optional Remotion render worker (port 3100, in a second terminal)
+cd render-service
+npm install && npm run build
+PORT=3100 OUTPUT_DIR=../output node dist/server.js
+
+# 3. frontend (port 5173, in a third terminal)
 cd dashboard
 npm install
-npm run dev -- --port 5173
+VITE_PROXY_TARGET=http://127.0.0.1:8000 VITE_RENDER_TARGET=http://127.0.0.1:3100 npm run dev -- --port 5173
 ```
 
-Open http://localhost:5173 and launch the studio from `/#app`.
+Open http://127.0.0.1:5173 and launch the studio from `/#app`.
 
-Run the checks with `pytest tests/ -q` and `cd dashboard && npm run lint && npm run build`.
+Run the checks with `pytest tests/ -q`, `cd dashboard && npm run lint && npm run build`, and `cd render-service && npm test && npm run build`.
 
 </details>
 
@@ -156,7 +161,7 @@ Run the checks with `pytest tests/ -q` and `cd dashboard && npm run lint && npm 
 docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d
 ```
 
-Open Postiz on http://localhost:4007, copy the key from **Settings → Public API**, and paste it into Peakclips under **Auto Publish → Connections & Guides**. You can skip this if you only use the built-in Bluesky, Discord, Telegram, webhook, direct OAuth or Upload-Post connectors.
+Open Postiz on http://localhost:4007, copy the key from **Settings → Public API**, and paste it into Peakclips under **Auto Publish → Auto-Publish Settings**. You can skip this if you only use the built-in Bluesky, Discord, Telegram, webhook, direct OAuth or Upload-Post connectors.
 
 </details>
 
@@ -209,9 +214,13 @@ FastAPI · SQLite · React · Vite · Tailwind · Three.js · Remotion · MediaP
 ```text
 app.py                 FastAPI backend, job queue and API
 main.py                the clipping pipeline, from download to export
+peakclips/core/        paths, SQLite store, SSRF guards and media auth
+peakclips/storage/     source cache, S3 archival and static fallback
 peakclips/ai/          model router, transcription and AI copy
-peakclips/video/       reframing, layouts, captions and hooks
-peakclips/publishing/  Postiz, OAuth and direct publishing
+peakclips/video/       reframing, face tracking, layouts, captions and hooks
+peakclips/publishing/  Postiz v1, OAuth2, direct connectors and queue worker
+peakclips/api/         modular Studio, AI, Live and Auto Publish routers
+peakclips/workers/     remote worker protocol and auto-publish delivery
 peakclips/mcp/         MCP server for agents
 intelligence/          audio, chat and context signals
 live/                  live stream monitor and clipper
@@ -219,8 +228,11 @@ dashboard/             landing page and studio UI
 remotion/              shared video compositions
 render-service/        Remotion render worker
 cli/                   headless command line
+docs/architecture/     architecture notes and package boundaries
 tests/                 pytest suite
 ```
+
+See [docs/architecture/package-layout.md](docs/architecture/package-layout.md) for module boundaries.
 
 </details>
 
@@ -231,8 +243,6 @@ Peakclips is in active development by one person, so expect things to change bet
 ## License
 
 MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
-
-The README artwork follows [unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky (@heydamir), CC BY 4.0.
 
 <br>
 
