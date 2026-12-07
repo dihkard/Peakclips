@@ -18,12 +18,13 @@
   <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
   <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
   <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#system-map">System map</a> &nbsp;·&nbsp;
   <a href="#agents-and-the-cli">Agents &amp; CLI</a>
 </p>
 
 <br>
 
-<img alt="The Peakclips clip editor: the full source video and transcript on the left, the finished 9:16 clip with captions in the middle, and the segment list on the right." src=".github/assets/showcase-editor.png" width="100%">
+<img alt="Six vertical clips Peakclips cut from one podcast episode, playing side by side, each with a hook title and word-timed captions." src=".github/assets/clips-reel.webp" width="100%">
 
 ## Why Peakclips
 
@@ -40,7 +41,7 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
 
 <br>
 
-<img alt="A 16:9 source frame of a creator talking to camera, and the 9:16 clip Peakclips cut from it with the face tracked and centered." src=".github/assets/reframe.png" width="100%">
+<img alt="A 16:9 source video of a creator talking to camera playing next to the 9:16 clip Peakclips cut from it, with the face tracked and centered." src=".github/assets/reframe.webp" width="100%">
 
 ## Features
 
@@ -87,9 +88,24 @@ It also runs on your own hardware. There is no watermark, and you choose the AI:
   </tr>
 </table>
 
-<img alt="Five 9:16 frames of the same podcast clip, each with a different caption style: Default, Hormozi, Lime box, One word and Pill." src=".github/assets/captions.png" width="100%">
+<img alt="The same podcast clip playing five times, each with a different caption style: Default, Hormozi, Lime box, One word and Pill." src=".github/assets/captions.webp" width="100%">
+
+## The studio
+
+Every clip opens in a full editor. Fix the cut from the transcript, swap the caption style, change the frame, and render again without starting a new job.
+
+<img alt="The Peakclips clip editor: the full source video and transcript on the left, the finished 9:16 clip with captions in the middle, and the segment list on the right." src=".github/assets/showcase-editor.png" width="100%">
 
 <img alt="Two Peakclips screens: the subtitle editor with its style presets, and a ranked clip card with a viral score, platform titles and one-click actions." src=".github/assets/showcase-details.png" width="100%">
+
+## System map
+
+One `docker compose up` starts all of it. The Studio and your agents talk to the same engine, and the AI router decides whether a prompt goes to a local model or a hosted one.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/system-map-dark.svg">
+  <img alt="Peakclips system map. Long videos and live streams feed the signal reader. Signals go to the clip engine, which asks the AI router (Ollama, LM Studio or your own keys) and writes clips in 9:16, 1:1 and 16:9. Clips can be scheduled through Postiz, direct OAuth, Bluesky or webhooks. The Studio web app on port 5175 and agents or the CLI talk to the engine on port 8000." src=".github/assets/system-map-light.svg" width="100%">
+</picture>
 
 ## Quick start
 
@@ -141,6 +157,26 @@ docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d
 ```
 
 Open Postiz on http://localhost:4007, copy the key from **Settings → Public API**, and paste it into Peakclips under **Auto Publish → Connections & Guides**. You can skip this if you only use the built-in Bluesky, Discord, Telegram, webhook, direct OAuth or Upload-Post connectors.
+
+</details>
+
+<details>
+<summary><b>Configuration</b></summary>
+<br>
+
+Everything works from the Settings screen. These are the variables worth knowing if you prefer `.env`:
+
+| Variable | What it does |
+| --- | --- |
+| `LLM_BASE_URL`, `LLM_MODEL` | Send moment picking to any OpenAI-compatible server, such as Ollama, LM Studio or vLLM |
+| `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | Hosted models, if you want them |
+| `WHISPER_MODEL` | Transcription model size. `small` handles non-English audio better, `base` is faster |
+| `TRANSCRIBE_BACKEND` | `whisper` by default, or `parakeet` on a GPU image |
+| `FFMPEG_ENCODER` | `x264` by default, `nvenc` for NVIDIA cards, or `auto` |
+| `CAPTION_OFFSET_SECONDS` | Shifts caption timing earlier or later without transcribing again |
+| `POSTIZ_API_URL`, `POSTIZ_API_KEY` | Connects the optional Postiz publisher |
+
+The full list, with comments, is in [`.env.example`](.env.example).
 
 </details>
 
