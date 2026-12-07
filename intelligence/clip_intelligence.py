@@ -12,7 +12,7 @@ from typing import Any, Callable, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-import ai_router
+import peakclips.ai.router as ai_router
 from intelligence.context_engine import format_creator_context, get_preceding_context_text
 
 _INCOMPLETE_START_MARKERS = (

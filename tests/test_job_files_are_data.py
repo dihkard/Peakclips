@@ -13,7 +13,7 @@ import pytest
 
 
 def test_a_hook_recipe_with_text_where_numbers_go_is_not_run(tmp_path, monkeypatch):
-    hooks = pytest.importorskip("hooks")
+    hooks = pytest.importorskip("peakclips.video.hooks")
     d = str(tmp_path)
     open(os.path.join(d, "V_clip_1.mp4"), "wb").write(b"clip")
     j, png = hooks.recipe_paths(d, "hooked_1_V_clip_1.mp4")
@@ -28,8 +28,8 @@ def test_a_hook_recipe_with_text_where_numbers_go_is_not_run(tmp_path, monkeypat
 
 
 def test_every_filter_the_edit_builder_emits_is_allowed():
-    editor = pytest.importorskip("editor")
-    eb = pytest.importorskip("edit_builder")
+    editor = pytest.importorskip("peakclips.video.editor")
+    eb = pytest.importorskip("peakclips.video.edit_builder")
     t = 1.0
     edits = []
     for kind in eb.EFFECT_LIMITS:
@@ -54,12 +54,12 @@ def test_every_filter_the_edit_builder_emits_is_allowed():
     "anullsrc,ladspa@x=/app/output/j/x.png:p,anullsink", "frei0r@x=../../..",
     "eq=contrast=1;movie=x", "eq=contrast=1\n,movie=x", "gblur=sigma=2", ""])
 def test_a_filter_string_that_is_not_a_plain_chain_of_our_filters_is_refused(bad):
-    editor = pytest.importorskip("editor")
+    editor = pytest.importorskip("peakclips.video.editor")
     assert editor.VideoEditor._touches_files(bad)
 
 
 def test_the_edit_ffmpeg_gets_no_credentials(monkeypatch):
-    editor = pytest.importorskip("editor")
+    editor = pytest.importorskip("peakclips.video.editor")
     for name in ("STRIPE_SECRET_KEY", "DATABASE_URL", "JWT_SECRET", "PROXY_URL",
                  "YOUTUBE_COOKIES", "REMOTE_WORKER_TOKEN", "GEMINI_API_KEY"):
         monkeypatch.setenv(name, "secret")
@@ -70,7 +70,7 @@ def test_the_edit_ffmpeg_gets_no_credentials(monkeypatch):
 
 
 def test_a_subtitle_word_cannot_start_a_line_of_its_own():
-    subtitles = pytest.importorskip("subtitles")
+    subtitles = pytest.importorskip("peakclips.video.subtitles")
     out = subtitles._escape_ass_text("hi\r\nDialogue: 0,0:00:00.00,0:00:09.00,Default,,0,0,0,,x {\\b1}")
     assert "\n" not in out and "\r" not in out and "{" not in out and "\\" not in out
 
@@ -109,7 +109,7 @@ def test_an_admin_alert_shows_log_text_as_text(monkeypatch):
 
 
 def test_a_layout_sidecar_that_is_not_an_object_reads_as_no_ranges(tmp_path):
-    layout_ranges = pytest.importorskip("layout_ranges")
+    layout_ranges = pytest.importorskip("peakclips.video.layout_ranges")
     clip = str(tmp_path / "V_clip_1.mp4")
     open(layout_ranges.sidecar_path(clip), "w").write("[1, 2, 3]")
     assert layout_ranges.read(clip) == []

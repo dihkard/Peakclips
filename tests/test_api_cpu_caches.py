@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 import app as app_module
 from cloud import auth, owner_cache
-from log_view import FriendlyLogFold, friendly_logs_timed
+from peakclips.core.log_view import FriendlyLogFold, friendly_logs_timed
 
 RAW = [
     "Job started by worker.",

@@ -39,7 +39,7 @@ services:
       postiz-redis:
         condition: service_healthy
       postiz-temporal:
-        condition: service_started
+        condition: service_healthy
 
   postiz-postgres:
     image: postgres:17-alpine
@@ -98,6 +98,12 @@ services:
       - xpack.security.enabled=false
     volumes:
       - postiz_es_data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 20s
 
   postiz-temporal:
     image: temporalio/auto-setup:1.28.1
@@ -119,7 +125,13 @@ services:
       postiz-temporal-postgres:
         condition: service_healthy
       postiz-elasticsearch:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "tctl --address postiz-temporal:7233 cluster health || bash -c 'exec 3<>/dev/tcp/127.0.0.1/7233'"]
+      interval: 10s
+      timeout: 5s
+      retries: 18
+      start_period: 30s
 
 volumes:
   postiz_config:

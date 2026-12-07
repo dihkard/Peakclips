@@ -4,11 +4,11 @@ import subprocess
 
 import pytest
 
-import camera_inset
-import gpu_render
-import reframe_v2
-import screencast_layout
-import split_layout
+import peakclips.video.camera_inset as camera_inset
+import peakclips.video.gpu_render as gpu_render
+import peakclips.video.reframe as reframe_v2
+import peakclips.video.screencast_layout as screencast_layout
+import peakclips.video.split_layout as split_layout
 
 W, H, OW, OH = 1920, 1080, 1080, 1920
 
@@ -141,7 +141,7 @@ def test_render_timeout_falls_back(monkeypatch, tmp_path):
 
 
 def test_nvenc_slot_takes_a_free_lock(monkeypatch, tmp_path):
-    import fcntl
+    fcntl = pytest.importorskip("fcntl")
     monkeypatch.setenv("NVENC_SLOTS", "2")
     monkeypatch.setenv("NVENC_LOCK_DIR", str(tmp_path))
     busy = open(tmp_path / ".nvenc-0.lock", "a")
@@ -159,7 +159,7 @@ def test_nvenc_slot_takes_a_free_lock(monkeypatch, tmp_path):
 
 def test_nvenc_slot_wait_goes_to_the_job_log(monkeypatch, tmp_path):
     """Same line as bin/ffmpeg: seconds waited, for the job's JOB_CPU."""
-    import fcntl
+    fcntl = pytest.importorskip("fcntl")
     import threading
     locks = tmp_path / "locks"
     locks.mkdir()

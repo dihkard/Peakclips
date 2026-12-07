@@ -50,7 +50,7 @@ def _pool_options(url: str) -> dict:
     if not url.startswith("postgresql"):
         return {}
     import os
-    import api_role
+    import peakclips.core.api_role as api_role
 
     def _env(name, default):
         try:

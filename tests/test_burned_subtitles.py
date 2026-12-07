@@ -1,5 +1,5 @@
-import burned_subtitles
-from burned_subtitles import band_top, crop_filter
+import peakclips.video.burned_subtitles as burned_subtitles
+from peakclips.video.burned_subtitles import band_top, crop_filter
 
 
 class TestBandTop:

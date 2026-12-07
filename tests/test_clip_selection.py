@@ -3,7 +3,7 @@ import re
 
 import pytest
 
-from clip_selection import (
+from peakclips.video.clip_selection import (
     build_transcript_windows,
     clip_count_targets,
     dedupe_overlapping,
@@ -158,7 +158,7 @@ class TestClipCountTargets:
 
 class TestDetailPromptCarriesTheCount:
     def test_template_formats_with_the_targets(self):
-        gw = pytest.importorskip("gemini_worker")
+        gw = pytest.importorskip("peakclips.ai.gemini")
         low, high = clip_count_targets(5)
         prompt = gw.DETAIL_PROMPT_TEMPLATE.format(
             video_duration=300, language="es", min_clips=low, max_clips=high,
@@ -335,7 +335,7 @@ def unpinned(monkeypatch):
     (300, 60, 60), (900, 60, 60),        # and no more than a job delivers
 ])
 def test_the_clip_count_follows_the_length_of_the_source(unpinned, minutes, low, high):
-    from clip_selection import detail_plan, length_floor
+    from peakclips.video.clip_selection import detail_plan, length_floor
     shortlist = _windows(shortlist_target(minutes * 60))
     groups, bands, lo, hi = detail_plan(shortlist)
     assert (lo, hi) == (low, high)
@@ -346,7 +346,7 @@ def test_the_clip_count_follows_the_length_of_the_source(unpinned, minutes, low,
 
 
 def test_a_long_shortlist_is_read_in_stretches_of_the_video(unpinned):
-    from clip_selection import detail_groups
+    from peakclips.video.clip_selection import detail_groups
     ranked = list(reversed(_windows(25)))          # as it arrives: best score first
     groups = detail_groups(ranked)
     assert [len(g) for g in groups] == [9, 8, 8]
@@ -358,7 +358,7 @@ def test_a_long_shortlist_is_read_in_stretches_of_the_video(unpinned):
 
 
 def test_a_pinned_count_is_never_added_to(unpinned):
-    from clip_selection import detail_plan, length_floor
+    from peakclips.video.clip_selection import detail_plan, length_floor
     unpinned.setenv("CLIP_TARGET_MIN", "2")        # the free plan's cap, or the user's number
     unpinned.setenv("CLIP_TARGET_MAX", "2")
     assert length_floor(5 * 3600) == 0
@@ -367,7 +367,7 @@ def test_a_pinned_count_is_never_added_to(unpinned):
 
 
 def test_the_length_rule_can_be_switched_off_and_the_cap_moved(unpinned):
-    from clip_selection import length_floor
+    from peakclips.video.clip_selection import length_floor
     assert length_floor(30 * 60) == 0 and length_floor(35 * 60) == 7
     assert length_floor(5 * 3600) == 60
     unpinned.setenv("CLIP_MAX_PER_JOB", "40")
@@ -377,7 +377,7 @@ def test_the_length_rule_can_be_switched_off_and_the_cap_moved(unpinned):
 
 
 def test_silent_footage_follows_the_length_too(unpinned):
-    from clip_selection import vision_targets
+    from peakclips.video.clip_selection import vision_targets
     # Half an hour, one stretch: the classic 3-15.
     assert vision_targets(1800, 1, 3, 15) == (3, 15, 3, 15)
     # Two hours in three stretches: 24-48 in all, 8-16 from each.

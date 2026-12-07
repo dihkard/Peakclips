@@ -9,8 +9,8 @@ import pytest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-import jsonfile  # noqa: E402
-from jsonfile import write_json_atomic  # noqa: E402
+import peakclips.core.jsonfile as jsonfile  # noqa: E402
+from peakclips.core.jsonfile import write_json_atomic  # noqa: E402
 
 
 def _leftovers(directory):
@@ -69,6 +69,7 @@ def test_temp_file_is_invisible_to_metadata_globs(tmp_path, monkeypatch):
     assert matches == [[]]
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX chmod mode bits")
 def test_keeps_the_existing_file_mode(tmp_path):
     path = tmp_path / "job_metadata.json"
     path.write_text("{}")

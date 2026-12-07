@@ -11,7 +11,7 @@ import httpx
 import pytest
 
 app_module = pytest.importorskip("app")
-import media_auth  # noqa: E402
+import peakclips.core.media_auth as media_auth  # noqa: E402
 from cloud import media_redirect  # noqa: E402
 
 SECRET = "test-media-secret"

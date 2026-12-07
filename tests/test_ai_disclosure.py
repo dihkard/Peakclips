@@ -13,7 +13,7 @@ import os
 import pytest
 
 Image = pytest.importorskip("PIL.Image")
-thumbnail = pytest.importorskip("thumbnail")
+thumbnail = pytest.importorskip("peakclips.video.thumbnail")
 
 TRAINED = b"trainedAlgorithmicMedia"
 

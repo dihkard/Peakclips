@@ -7,8 +7,8 @@ import os
 
 import pytest
 
-import layout_ranges
-import subtitles
+import peakclips.video.layout_ranges as layout_ranges
+import peakclips.video.subtitles as subtitles
 
 
 def _transcript(words):
@@ -110,7 +110,7 @@ class TestRemapAcrossCut:
 
     def test_fast_recut_carries_the_sidecar(self, tmp_path, monkeypatch):
         import shutil
-        import recut
+        import peakclips.video.recut as recut
         src = tmp_path / "canon.mp4"
         src.write_bytes(b"x")
         layout_ranges.write(str(src), [(0, 4, "SPLIT"), (4, 8, "TRACK")])

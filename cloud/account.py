@@ -362,6 +362,13 @@ async def erase_account(user_id, reason=None, *, cancel_stripe=True, notify_user
     await _delete_upload_post_profile(user_id)
 
     try:
+        import peakclips.core.db as peakclips_db
+
+        await asyncio.to_thread(peakclips_db.delete_owner_studio_data, str(user_id))
+    except Exception as e:
+        print(f"⚠️  Studio SQLite purge failed for {user_id}: {e}")
+
+    try:
         erased = await _erase_rows(
             user_id, email, stripe_customer_id, plan, r2_deleted, reason)
     except Exception as e:

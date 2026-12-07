@@ -22,7 +22,7 @@ import uuid
 import httpx
 import pytest
 
-import front_proxy
+import peakclips.api.front_proxy as front_proxy
 from cloud import owner_cache
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

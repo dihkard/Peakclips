@@ -11,7 +11,7 @@ import pytest
 from starlette.applications import Starlette
 from starlette.testclient import TestClient
 
-from restoring_static import RestoringStaticFiles
+from peakclips.storage.restoring_static import RestoringStaticFiles
 
 JOB = "cff3ad6c-c1e6-48e8-9a75-be74f39779c5"
 

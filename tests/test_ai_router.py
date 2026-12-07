@@ -5,7 +5,7 @@ import httpx
 import pytest
 from pydantic import BaseModel
 
-import ai_router
+import peakclips.ai.router as ai_router
 
 
 class _SampleSchema(BaseModel):

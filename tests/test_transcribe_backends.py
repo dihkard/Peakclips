@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import transcribe_backends as tb
+import peakclips.ai.transcribe as tb
 
 
 class FakeFloat(float):
@@ -96,7 +96,7 @@ def test_parakeet_transcript_matches_contract(fake_parakeet, monkeypatch):
 
 
 def test_parakeet_words_survive_merge_continuation_words(fake_parakeet, monkeypatch):
-    from subtitles import merge_continuation_words
+    from peakclips.video.subtitles import merge_continuation_words
     monkeypatch.setattr(tb, "_detect_language", lambda text: "es")
     t = tb._transcribe_with_parakeet("video.mp4")
     for seg in t["segments"]:
@@ -287,9 +287,9 @@ def test_whisper_model_is_fetched_inside_the_gate(monkeypatch):
 
 def test_release_models_drops_the_transnetv2_singleton_too(monkeypatch):
     import types
-    fake = types.ModuleType("scene_detection")
+    fake = types.ModuleType("peakclips.video.scene_detection")
     fake._tn2_model = object()
-    monkeypatch.setitem(sys.modules, "scene_detection", fake)
+    monkeypatch.setitem(sys.modules, "peakclips.video.scene_detection", fake)
     monkeypatch.setattr(tb, "_whisper_model", None)
     monkeypatch.setattr(tb, "_parakeet_model", None)
 
@@ -302,7 +302,7 @@ class TestHostAsrSlot:
     """Cross-process cap on GPU transcriptions (flock slots on the shared disk)."""
 
     def test_slots_are_exclusive_and_released(self, tmp_path):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         a = tb.host_asr_slot(slots=2, lock_dir=str(tmp_path), poll=0.01)
         b = tb.host_asr_slot(slots=2, lock_dir=str(tmp_path), poll=0.01)
         with a, b:
@@ -312,7 +312,7 @@ class TestHostAsrSlot:
 
     def test_third_waits_until_one_frees(self, tmp_path):
         import threading, time
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         first = tb.host_asr_slot(slots=1, lock_dir=str(tmp_path), poll=0.01)
         first.__enter__()
         got = []
@@ -331,7 +331,7 @@ class TestHostAsrSlot:
         assert got and got[0] >= released
 
     def test_a_bounded_wait_gives_up_and_takes_no_slot(self, tmp_path):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         first = tb.host_asr_slot(slots=1, lock_dir=str(tmp_path), poll=0.01)
         first.__enter__()
         with pytest.raises(TimeoutError):
@@ -343,14 +343,14 @@ class TestHostAsrSlot:
             assert s._fh is not None
 
     def test_disabled_is_a_noop(self, tmp_path):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         with tb.host_asr_slot(slots=0, lock_dir=str(tmp_path)) as s:
             assert s._fh is None
 
     def test_the_wait_for_a_slot_is_counted(self, tmp_path, monkeypatch):
         """JOB_CPU reports it (asr_wait_s) to size ASR_HOST_SLOTS from data."""
         import threading, time
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         monkeypatch.setattr(tb, "ASR_WAIT", {"s": 0.0})
         first = tb.host_asr_slot(slots=1, lock_dir=str(tmp_path), poll=0.01)
         first.__enter__()
@@ -362,11 +362,11 @@ class TestHostAsrSlot:
 
 class TestParakeetMemorySettings:
     def test_vad_batch_default_is_the_benchmarked_one(self):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         assert tb.PARAKEET_VAD_BATCH == 4
 
     def test_cuda_provider_is_lean_with_cpu_fallback(self):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
         (name, opts), cpu = tb.parakeet_providers()
         assert name == "CUDAExecutionProvider" and cpu == "CPUExecutionProvider"
         assert opts["arena_extend_strategy"] == "kSameAsRequested"

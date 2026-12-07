@@ -32,25 +32,25 @@ import mediapipe as mp
 from google import genai
 from google.genai import types as genai_types
 
-import frame_sampler
-import gpu_decode
-import gemini_worker
-import hook_grounding
-import layout_picker
-import llm_backend
-import yt_account
-import twitch_signals
-from clip_selection import (build_transcript_windows, clip_count_targets,
+import peakclips.video.frame_sampler as frame_sampler
+import peakclips.video.gpu_decode as gpu_decode
+import peakclips.ai.gemini as gemini_worker
+import peakclips.video.hook_grounding as hook_grounding
+import peakclips.video.layout_picker as layout_picker
+import peakclips.ai.llm_backend as llm_backend
+import peakclips.video.yt_account as yt_account
+import peakclips.video.twitch_signals as twitch_signals
+from peakclips.video.clip_selection import (build_transcript_windows, clip_count_targets,
                             clip_duration_bounds, dedupe_overlapping,
                             detail_plan, vision_targets,
                             score_batches, shortlist_target,
                             snap_clip_to_words, trim_to_best,
                             vision_segments)
-from ffmpeg_utils import (video_encode_args, audio_encode_args, cut_clip, QUALITY,
+from peakclips.video.ffmpeg import (video_encode_args, audio_encode_args, cut_clip, QUALITY,
                           QUALITY_FAST, METADATA_SCRUB)
 from dotenv import load_dotenv
 import json
-from jsonfile import write_json_atomic
+from peakclips.core.jsonfile import write_json_atomic
 
 import warnings
 warnings.filterwarnings("ignore", category=UserWarning, module='google.protobuf')
@@ -650,7 +650,7 @@ def analyze_scenes_strategy(video_path, scenes):
     return strategies
 
 def detect_scenes(video_path):
-    import scene_detection
+    import peakclips.video.scene_detection as scene_detection
     return scene_detection.detect_scenes(video_path)
 
 def get_video_resolution(video_path):
@@ -1077,8 +1077,8 @@ def download_youtube_video(url, output_dir=".", on_audio=None, allow_paid=True,
     """Download ``url`` with only public addresses resolvable (ssrf_guard): the
     checked URL is not the only one yt-dlp talks to (redirects, URLs read out
     of an extracted page, a DNS answer that changes after the check)."""
-    import ssrf_guard
-    import source_cache
+    import peakclips.core.ssrf as ssrf_guard
+    import peakclips.storage.source_cache as source_cache
     # A YouTube video another job downloaded whole in the last hours is taken
     # from the download cache: no YouTube request, no account spent
     # (source_cache.py). Only for a job process (``use_cache``): a miss can
@@ -1127,7 +1127,7 @@ def _stored_extraction(url, attempts, paid_proxy, need_seconds=0):
     comes back is yt-dlp's own result, written by this host's probe into a
     dot directory nothing else writes."""
     try:
-        import source_cache
+        import peakclips.storage.source_cache as source_cache
         if not is_youtube_url(url):
             return None
         kept = source_cache.info_get(url, need_seconds=need_seconds)
@@ -1147,7 +1147,7 @@ def _stored_extraction(url, attempts, paid_proxy, need_seconds=0):
 
 def _forget_extraction(url):
     try:
-        import source_cache
+        import peakclips.storage.source_cache as source_cache
         source_cache.info_drop(url)
     except Exception:
         pass
@@ -1172,14 +1172,14 @@ def _download_youtube_video(url, output_dir=".", on_audio=None, allow_paid=True,
     """
     # SSRF guard: block non-http(s) schemes and private/loopback/metadata hosts
     # before handing the URL to yt-dlp.
-    from security_utils import assert_public_url
+    from peakclips.core.security import assert_public_url
     assert_public_url(url)
     # Throwaway hosts agents fall back to (tmpfiles.org) hand out short-lived
     # signed links; refresh through the host's page so yt-dlp gets the file.
-    import file_hosts
+    import peakclips.storage.file_hosts as file_hosts
     url = file_hosts.resolve(url)
     # Cloud mode rejects these at the probe; this is the self-host path.
-    from yt_clients import NotASingleVideo, youtube_non_video_reason
+    from peakclips.video.yt_clients import NotASingleVideo, youtube_non_video_reason
     reason = youtube_non_video_reason(url)
     if reason:
         raise NotASingleVideo(f"This link is {reason}.")
@@ -1240,7 +1240,7 @@ def _download_youtube_video(url, output_dir=".", on_audio=None, allow_paid=True,
     # explicit `default,mweb` because the authed defaults alone return
     # "Video unavailable" on a share of videos, from every IP, and that was
     # what fed the per-GB proxy (6-sep-2026, verified in the prod container).
-    from yt_clients import hd_extractor_args, fallback_extractor_args
+    from peakclips.video.yt_clients import hd_extractor_args, fallback_extractor_args
     hd_args = hd_extractor_args(_bgutil_http, _bgutil_script)
     fallback_args = fallback_extractor_args(_bgutil_http, _bgutil_script)
 
@@ -1338,7 +1338,7 @@ def _download_youtube_video(url, output_dir=".", on_audio=None, allow_paid=True,
                 'overwrites': True,
             }
             # Own thread: the guard is per thread, so it is entered again here.
-            import ssrf_guard
+            import peakclips.core.ssrf as ssrf_guard
             with ssrf_guard.guarded(), yt_dlp.YoutubeDL(opts) as ydl:
                 res = ydl.process_ie_result(copy.deepcopy(info), download=True)
             path = ((res.get('requested_downloads') or [{}])[0].get('filepath')
@@ -1369,7 +1369,7 @@ def _download_youtube_video(url, output_dir=".", on_audio=None, allow_paid=True,
         # download) resolve outside the Python guard: check them here. YouTube's
         # own CDN hosts are skipped (dozens of them, never internal).
         if not str(info.get('extractor_key') or info.get('ie_key') or '').lower().startswith('youtube'):
-            import ssrf_guard
+            import peakclips.core.ssrf as ssrf_guard
             ssrf_guard.assert_public_urls(info)
         sanitized = sanitize_filename(info.get('title', 'youtube_video'))
         # Only when the whole source is far bigger than what was paid for: a
@@ -1749,7 +1749,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
     if not transcript or not transcript.get('segments'):
         return None  # silent video: nothing to caption
     try:
-        import subtitles as _subs
+        import peakclips.video.subtitles as _subs
         # ``style``: a CAPTION_PRESETS entry to burn instead of the default
         # look (pro mode's captions); what it does not name stays the default.
         style = {**_subs.AUTO_CAPTION_STYLE, **(style or {})}
@@ -1783,7 +1783,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
         out_path = os.path.join(output_dir, f"subtitled_{generation_id}_{stem}")
 
         if split_ranges is None:
-            import layout_ranges as _layouts
+            import peakclips.video.layout_ranges as _layouts
             split_ranges = _layouts.split_ranges(_layouts.read(clip_path))
         if not _subs.generate_ass(
                 transcript, clip_start, clip_end, ass_path,
@@ -1806,7 +1806,7 @@ def auto_caption_clip(clip_path, transcript, clip_start, clip_end, split_ranges=
             return vf, generation_id
         marked = None
         if mark and os.path.exists(watermark_logo_path()):
-            import watermarked
+            import peakclips.video.watermarked as watermarked
             marked = (watermark_logo_path(), watermark_filter,
                       os.path.join(output_dir, watermarked.marked_name(out_path)))
         try:
@@ -1859,7 +1859,7 @@ def auto_hook_clip(clip_path, clip, captions=None, mark=False):
     except ValueError:
         seconds = 5.0
     try:
-        from hooks import add_hook_to_video, HOOK_STYLES
+        from peakclips.video.hooks import add_hook_to_video, HOOK_STYLES
         if style not in HOOK_STYLES:
             style = "pill"
         output_dir = os.path.dirname(clip_path)
@@ -1882,7 +1882,7 @@ def auto_hook_clip(clip_path, clip, captions=None, mark=False):
                 output_dir, f"subtitled_{generation_id}_{os.path.basename(out_path)}")
             marked = None
             if mark and os.path.exists(watermark_logo_path()):
-                import watermarked
+                import peakclips.video.watermarked as watermarked
                 marked = (watermark_logo_path(), watermark_filter,
                           os.path.join(output_dir, watermarked.marked_name(captioned)))
             try:
@@ -1924,7 +1924,7 @@ def pro_clip(clip_path, clip, transcript):
     (pro clean path, clip-relative transcript, 0.0, duration) for the hook and
     the captions to go on that file instead; None otherwise. A busy host or a
     failed render ships the clip as it is: pro mode must never cost a clip."""
-    import pro_mode
+    import peakclips.video.pro_mode as pro_mode
     if pro_mode.mode() == "off":
         return None
     clip['pro_suggested'] = pro_mode.suggested(clip_path, clip.get('layout_ranges'))
@@ -1934,7 +1934,7 @@ def pro_clip(clip_path, clip, transcript):
         wait = float(os.environ.get("PRO_JOB_WAIT_SECONDS", "120"))
     except ValueError:
         wait = 120.0
-    import subtitles as _subs
+    import peakclips.video.subtitles as _subs
     hook_seconds = 0.0
     if os.environ.get("AUTO_HOOK") == "1" and (clip.get('viral_hook_text') or '').strip():
         try:
@@ -1950,7 +1950,7 @@ def pro_clip(clip_path, clip, transcript):
         print(f"   ℹ️ Pro mode skipped ({type(e).__name__}: {e}) — clip ships as it is.")
         return None
     clip.update(updates)
-    import recut
+    import peakclips.video.recut as recut
     segments = updates['recipe']['segments']
     print(f"   ✨ Pro mode: {len(segments)} stretch(es), "
           f"{recut.total_duration(segments):.1f}s")
@@ -1968,7 +1968,7 @@ def trim_subtitle_band(input_video, band):
     """
     if not band:
         return input_video
-    import burned_subtitles
+    import peakclips.video.burned_subtitles as burned_subtitles
     root, ext = os.path.splitext(input_video)
     out = f"{root}_nosubs{ext or '.mp4'}"
     try:
@@ -2114,7 +2114,7 @@ def mark_delivery(final_path, marker=None):
     be made: the mark must never cost the user the clip (same fail-open rule
     apply_watermark has always had).
     """
-    import watermarked
+    import peakclips.video.watermarked as watermarked
     out_path = os.path.join(os.path.dirname(final_path),
                             watermarked.marked_name(final_path))
     if os.path.exists(out_path) and os.path.getsize(out_path) > 0:
@@ -2147,7 +2147,7 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     # falls back to the v1 frame loop below so a v2 edge case can't kill jobs.
     if os.environ.get("REFRAME_ENGINE", "v2").strip().lower() != "v1":
         try:
-            import reframe_v2
+            import peakclips.video.reframe as reframe_v2
             t0 = time.time()
             result = reframe_v2.render(input_video, final_output_video, aspect_ratio,
                                        force_strategy=force_strategy,
@@ -2199,7 +2199,7 @@ def process_video_to_vertical(input_video, final_output_video, aspect_ratio=ASPE
     # Same delivery floor as the v2 engine — a fallback render is still the clip
     # the user posts, so it must not ship sub-HD. The frame loop below already
     # resizes every cropped frame to these dims, so nothing else changes.
-    from reframe_v2 import delivery_size
+    from peakclips.video.reframe import delivery_size
     OUTPUT_WIDTH, OUTPUT_HEIGHT = delivery_size(original_width, original_height,
                                                 aspect_ratio)
 
@@ -2436,11 +2436,11 @@ def prepare_transcript(input_video, output_dir, url, mode):
             return True
         transcript, from_cache = None, False
         if url:
-            import source_cache
+            import peakclips.storage.source_cache as source_cache
             transcript = source_cache.fetch_transcript(url, duration)
             from_cache = transcript is not None
         if transcript is None and mode == "1":
-            from transcribe_backends import NoAudioError, GpuUnavailable, require_gpu
+            from peakclips.ai.transcribe import NoAudioError, GpuUnavailable, require_gpu
             # Here only on the card: on the CPU the renderer does it better.
             require_gpu()
             try:
@@ -2461,7 +2461,7 @@ def prepare_transcript(input_video, output_dir, url, mode):
             return False
         save_transcript_checkpoint(output_dir, transcript, input_video, duration)
         if url and not from_cache:
-            import source_cache
+            import peakclips.storage.source_cache as source_cache
             source_cache.store_transcript(url, duration, transcript, input_video)
         return True
     except Exception as e:
@@ -2479,7 +2479,7 @@ def prepare_scenes(input_video, output_dir):
     effort."""
     try:
         import torch
-        import scene_detection
+        import peakclips.video.scene_detection as scene_detection
         if not torch.cuda.is_available():
             return False
         if os.environ.get("SCENE_ENGINE", "transnetv2").strip().lower() == "pyscenedetect":
@@ -2499,7 +2499,7 @@ def prepare_scenes(input_video, output_dir):
             wait = float(os.environ.get("PREPARE_SCENES_WAIT", "") or 30)
         except ValueError:
             wait = 30.0
-        from transcribe_backends import host_asr_slot, ASR_LOCK_DIR
+        from peakclips.ai.transcribe import host_asr_slot, ASR_LOCK_DIR
         try:
             slots = int(os.environ.get("SCENE_HOST_SLOTS", "") or 2)
         except ValueError:
@@ -2567,7 +2567,7 @@ def transcribe_video(video_path, slot_timeout=None):
     """``slot_timeout``: seconds to wait for a host transcription slot before
     giving up with TimeoutError (None waits for as long as it takes)."""
     print("🎙️  Transcribing video...")
-    from transcribe_backends import (transcribe_media, release_models, host_asr_slot,
+    from peakclips.ai.transcribe import (transcribe_media, release_models, host_asr_slot,
                                      media_seconds)
 
     # At most ASR_HOST_SLOTS jobs transcribe on the GPU at once, host-wide.
@@ -2616,7 +2616,7 @@ def _run_gemini_stage(client, model_name, prompt, schema):
             if use_local:
                 return llm_backend.generate_json(prompt, schema, model=model_name)
             if client is None:
-                import ai_router
+                import peakclips.ai.router as ai_router
                 override = None if (not model_name or model_name == "auto") else model_name
                 return ai_router.generate_json(prompt, schema, task_role=schema.__name__, model_override=override)
             response = client.models.generate_content(model=model_name, contents=prompt, config=config)
@@ -2651,7 +2651,7 @@ def _run_gemini_stage(client, model_name, prompt, schema):
             if attempt == max_attempts or not transient:
                 if client is not None:
                     try:
-                        import ai_router
+                        import peakclips.ai.router as ai_router
                         fallbacks = [p for p in ai_router.candidate_chain() if p != "gemini"]
                         if fallbacks:
                             cfg = ai_router.resolve_runtime_config()
@@ -2719,7 +2719,7 @@ def get_viral_clips(transcript_result, video_duration, viewer_clips=None, vod_in
     that hold them, and the hottest windows are guaranteed a shortlist slot.
     """
     language = str(transcript_result.get('language') or 'unknown')
-    import ai_router
+    import peakclips.ai.router as ai_router
     ai_cfg = ai_router.resolve_runtime_config()
     preferred_provider = ai_cfg.get("provider") or ""
     if llm_backend.active():
@@ -3248,7 +3248,7 @@ if __name__ == '__main__':
             children_s = 0.0
         # Where Parakeet ran (None: this job did not load it). A "cpu" here on
         # a GPU host means the image shipped onnxruntime without CUDA.
-        asr = sys.modules.get("transcribe_backends")
+        asr = sys.modules.get("peakclips.ai.transcribe")
         nvenc_wait_s, nvenc_waits = _nvenc_waits()
         print("JOB_CPU " + json.dumps({
             "wall_s": round(time.time() - script_start_time, 1),
@@ -3404,7 +3404,7 @@ if __name__ == '__main__':
             _w = int(_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             _h = int(_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             _cap.release()
-            from reframe_v2 import source_already_fits  # imports main back
+            from peakclips.video.reframe import source_already_fits  # imports main back
             # A source already shot vertical has no width to reorganise, and
             # the render passes it through whatever the model says. Asking
             # anyway costs a Gemini call per upload to be ignored.
@@ -3422,12 +3422,12 @@ if __name__ == '__main__':
     if (not args.skip_analysis
             and os.environ.get("AUTO_CAPTIONS", "1").strip() != "0"):
         try:
-            import burned_subtitles
+            import peakclips.video.burned_subtitles as burned_subtitles
             _cap = cv2.VideoCapture(input_video)
             _w = int(_cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             _h = int(_cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
             _cap.release()
-            from reframe_v2 import source_already_fits
+            from peakclips.video.reframe import source_already_fits
             if not (_w and _h and source_already_fits(_w, _h, ASPECT_RATIO)):
                 source_subtitle_band = burned_subtitles.detect(input_video)
         except Exception as e:
@@ -3452,12 +3452,12 @@ if __name__ == '__main__':
         cap.release()
         # Scene probabilities the GPU host prepared for this source (a remote
         # worker's job): the clips map them instead of running TransNetV2.
-        import scene_detection
+        import peakclips.video.scene_detection as scene_detection
         scene_detection.use_prepared(output_dir, input_video, duration)
 
         # 3. Transcribe — unless the video has no audio, in which case fall back
         # to Gemini vision (picks clips from the imagery instead of the speech).
-        from transcribe_backends import NoAudioError
+        from peakclips.ai.transcribe import NoAudioError
         transcript = None
         # Module handover (issue #68): another module already transcribed this
         # exact source with the same backend, so reuse its output. Any problem
@@ -3493,7 +3493,7 @@ if __name__ == '__main__':
         # Another job already transcribed this very source (download cache).
         transcript_from_cache = False
         if transcript is None and args.url:
-            import source_cache
+            import peakclips.storage.source_cache as source_cache
             transcript = source_cache.fetch_transcript(args.url, duration)
             if transcript is not None:
                 transcript_from_cache = True
@@ -3506,7 +3506,7 @@ if __name__ == '__main__':
                 print(f"🔇 {e} — switching to visual analysis.")
         if transcript is not None and args.url and not transcript_from_cache:
             # Kept only when this job's source is the cached file, uncut.
-            import source_cache
+            import peakclips.storage.source_cache as source_cache
             source_cache.store_transcript(args.url, duration, transcript, input_video)
 
         # Music-only or wordless footage transcribes to a handful of words.
@@ -3585,7 +3585,7 @@ if __name__ == '__main__':
                 if clip.get('pro_before'):
                     # A retry of a clip whose first attempt got as far as pro
                     # mode: start again from the range Gemini picked.
-                    import pro_mode
+                    import peakclips.video.pro_mode as pro_mode
                     clip.update(pro_mode.restore(clip))
                 start = clip['start']
                 end = clip['end']
@@ -3599,7 +3599,7 @@ if __name__ == '__main__':
                 try:
                     # ffmpeg cut — re-encoding for precision on strict seconds
                     cut_clip(input_video, clip_temp_path, start, end, i + 1)
-                    import scene_detection
+                    import peakclips.video.scene_detection as scene_detection
                     scene_detection.register_clip(clip_temp_path, start)
 
                     # Layer order: the canonical reframe stays CLEAN, the hook
@@ -3617,7 +3617,7 @@ if __name__ == '__main__':
                     deliver_path = clip_final_path
                     # Which stretches were stacked (SPLIT): captions go on the
                     # seam there, and /api/subtitle needs it again later.
-                    import layout_ranges as _layouts
+                    import peakclips.video.layout_ranges as _layouts
                     clip['layout_ranges'] = _layouts.read(clip_final_path)
                     # The hook was written from the transcript alone. When the
                     # render put this clip's meaning on the screen, rewrite hook
@@ -3683,7 +3683,7 @@ if __name__ == '__main__':
             if os.environ.get("WATERMARK") == "1":
                 # Tells the /videos guard that the clean twins in this
                 # directory are not for serving (watermarked.MARKER_FILE).
-                import watermarked
+                import peakclips.video.watermarked as watermarked
                 watermarked.mark_job(output_dir)
             with ThreadPoolExecutor(max_workers=min(clip_workers, len(shorts))) as pool:
                 # Best clip first: the pool starts work in submission order, so

@@ -13,7 +13,7 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-import ai_router
+import peakclips.ai.router as ai_router
 
 
 class ChapterItem(BaseModel):

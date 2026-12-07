@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-import source_cache
+import peakclips.storage.source_cache as source_cache
 
 
 @pytest.fixture(autouse=True)
@@ -270,7 +270,7 @@ def test_probe_facts_expire(monkeypatch):
 
 def test_a_repeated_submission_does_not_probe_youtube_again(monkeypatch):
     metering = pytest.importorskip("cloud.metering")
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     calls = []
 
@@ -290,7 +290,7 @@ def test_a_repeated_submission_does_not_probe_youtube_again(monkeypatch):
 
 def test_the_probe_still_asks_with_the_cache_off(monkeypatch):
     metering = pytest.importorskip("cloud.metering")
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.delenv("SOURCE_CACHE_DIR")
     calls = []

@@ -2,7 +2,7 @@
 
 import pytest
 
-import peakclips_db as db
+import peakclips.core.db as db
 
 
 @pytest.fixture()

@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-import yt_account
+import peakclips.video.yt_account as yt_account
 
 LIMITED = ("ERROR: [youtube] abc: Video unavailable. This content isn't available, try again "
            "later. Your account has been rate-limited by YouTube for up to an hour.")
@@ -164,7 +164,7 @@ def _fake_ytdl(monkeypatch, calls, limited=True):
 
 @pytest.fixture
 def probe_env(monkeypatch):
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("STATIC_PROXY_URLS", "http://s1,http://s2,http://s3")
     monkeypatch.setenv("PROXY_URL", "http://paid")
@@ -348,7 +348,7 @@ def test_a_video_stopped_by_the_account_limit_goes_back_in_line(api, monkeypatch
     assert "auto_retries" not in job and "yt_limited" not in job      # its real retry is intact
     assert 900 <= waits[0] <= 900 + 150                               # after the cooldown
     assert any(l.startswith("⏳ YouTube is limiting downloads") for l in job["logs"])
-    from log_view import friendly_logs
+    from peakclips.core.log_view import friendly_logs
     assert any("YouTube is limiting downloads" in l for l in friendly_logs(job["logs"]))
 
 

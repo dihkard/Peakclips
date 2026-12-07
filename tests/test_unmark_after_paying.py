@@ -13,7 +13,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import watermarked
+import peakclips.video.watermarked as watermarked
 
 app = pytest.importorskip("app")
 

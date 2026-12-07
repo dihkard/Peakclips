@@ -13,8 +13,8 @@ import types
 
 import pytest
 
-import security_utils
-from security_utils import UnsafeURLError, assert_public_url
+import peakclips.core.security as security_utils
+from peakclips.core.security import UnsafeURLError, assert_public_url
 
 
 @pytest.mark.parametrize("ip", [

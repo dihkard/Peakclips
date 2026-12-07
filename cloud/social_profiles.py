@@ -7,7 +7,7 @@ the user connects their socials on a page that looks like Peakclips.
 Docs: https://docs.upload-post.com/guides/user-profile-integration
 """
 import httpx
-import social_platforms
+import peakclips.publishing.platforms as social_platforms
 from fastapi import APIRouter, Request, HTTPException
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 

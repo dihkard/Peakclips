@@ -3,15 +3,16 @@
 import base64
 import json
 import os
+import sys
 
 import numpy as np
 import pytest
 
-import remote_worker as rw
+import peakclips.workers.remote_worker as rw
 
 
 def _sd():
-    return pytest.importorskip("scene_detection")     # cv2/scenedetect, absent in minimal CI
+    return pytest.importorskip("peakclips.video.scene_detection")     # cv2/scenedetect, absent in minimal CI
 
 
 def _payload(n=300, fps=30.0, name="V.mp4", duration=10.0, spike=None):
@@ -130,7 +131,12 @@ def test_the_api_host_announces_and_serves_them_as_data(tmp_path):
     assert rw.read(d)["scenes_size"] == os.path.getsize(path)
     assert json.loads(rw.read_scenes(d)) == _payload()
     os.remove(path)
-    os.symlink(src, path)
+    try:
+        os.symlink(src, path)
+    except OSError as exc:
+        if sys.platform == "win32" and getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     assert rw.scenes_path(d) is None
     rw.drop_transcript(d)
     assert not os.path.lexists(path)
@@ -155,7 +161,7 @@ def test_scenes_take_their_own_slots_not_the_transcriptions(tmp_path, monkeypatc
     sd = _sd()
     main = pytest.importorskip("main")
     torch = pytest.importorskip("torch")
-    import transcribe_backends as tb
+    import peakclips.ai.transcribe as tb
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     monkeypatch.setattr(tb, "ASR_LOCK_DIR", str(tmp_path))
     seen = {}

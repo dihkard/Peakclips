@@ -12,7 +12,7 @@ import types
 
 import pytest
 
-import yt_account
+import peakclips.video.yt_account as yt_account
 
 NETSCAPE = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n"
 ADULT = NETSCAPE.replace("SID\t", "SID\tadult-")
@@ -53,7 +53,7 @@ def test_an_age_gated_video_moves_to_the_account_it_has_not_tried(two_accounts):
 
 def test_the_probe_moves_to_an_adult_account(two_accounts, monkeypatch):
     metering = pytest.importorskip("cloud.metering")
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("STATIC_PROXY_URLS", "http://s1,http://s2")
     monkeypatch.setenv("BGUTIL_BASE_URL", "http://bgutil")
@@ -90,7 +90,7 @@ def test_the_probe_moves_to_an_adult_account(two_accounts, monkeypatch):
 
 def _download_env(monkeypatch, adult_accounts):
     main = pytest.importorskip("main")
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("STATIC_PROXY_URLS", "http://s1,http://s2,http://s3")
     monkeypatch.setenv("PROXY_URL", "http://paid")

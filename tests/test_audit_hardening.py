@@ -108,7 +108,7 @@ def test_youtube_search_page_is_refused_before_any_probe(dirs, monkeypatch):
         probed.append(u)
         return {}
     monkeypatch.setattr(app_module, "_probe_youtube_quality", _probe)
-    monkeypatch.setattr("security_utils.assert_public_url", lambda u: u)
+    monkeypatch.setattr("peakclips.core.security.assert_public_url", lambda u: u)
     resp = _post_process({"url": "https://www.youtube.com/results?search_query=x",
                           "acknowledged": True})
     assert resp.status_code == 400

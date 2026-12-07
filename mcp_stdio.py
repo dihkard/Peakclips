@@ -33,7 +33,7 @@ sys.stdout = sys.stderr
 from starlette.requests import Request  # noqa: E402
 
 import app as app_module  # noqa: E402
-import mcp_server  # noqa: E402
+import peakclips.mcp.server as mcp_server  # noqa: E402
 
 # BYOK credentials reach the tools the same way an HTTP client would send them:
 # as forwarded headers (mcp_server._FORWARD_HEADERS), not as a second code path.
@@ -80,6 +80,12 @@ def _write(response: dict) -> None:
 
 async def _stdin_lines():
     """Yield stdin lines without blocking the loop (tool calls run for minutes)."""
+    if sys.platform == "win32":
+        while True:
+            line = await asyncio.to_thread(sys.stdin.buffer.readline)
+            if not line:
+                return
+            yield line
     loop = asyncio.get_running_loop()
     reader = asyncio.StreamReader()
     await loop.connect_read_pipe(lambda: asyncio.StreamReaderProtocol(reader), sys.stdin)

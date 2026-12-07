@@ -16,8 +16,8 @@ import types
 
 import pytest
 
-import source_cache
-import yt_account
+import peakclips.storage.source_cache as source_cache
+import peakclips.video.yt_account as yt_account
 
 NETSCAPE = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n"
 URL = "https://www.youtube.com/watch?v=tJbzMqJGH4k"
@@ -41,7 +41,7 @@ def _info(expires_in=6 * 3600, **more):
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("SOURCE_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.delenv("SOURCE_CACHE_INFO", raising=False)
@@ -237,7 +237,7 @@ def _download(monkeypatch, reused_works=True):
 
 
 def _hd_args():
-    from yt_clients import hd_extractor_args
+    from peakclips.video.yt_clients import hd_extractor_args
     return hd_extractor_args("http://bgutil", "")
 
 

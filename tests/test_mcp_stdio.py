@@ -12,7 +12,7 @@ import sys
 
 import pytest
 
-from mcp_server import TOOLS
+from peakclips.mcp.server import TOOLS
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

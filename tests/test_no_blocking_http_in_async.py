@@ -11,7 +11,17 @@ skipped, since those are what gets handed to the thread).
 import ast
 from pathlib import Path
 
-APP = Path(__file__).resolve().parent.parent / "app.py"
+ROOT = Path(__file__).resolve().parent.parent
+APP = ROOT / "app.py"
+
+
+def _iter_api_sources():
+    yield APP
+    api_dir = ROOT / "peakclips" / "api"
+    if api_dir.is_dir():
+        for py in sorted(api_dir.glob("*.py")):
+            if py.name != "__init__.py":
+                yield py
 
 
 def _is_blocking_call(node: ast.Call) -> bool:
@@ -38,13 +48,13 @@ def _blocking_calls_in(fn: ast.AsyncFunctionDef):
 
 
 def test_no_blocking_http_client_inside_async_handlers():
-    tree = ast.parse(APP.read_text(encoding="utf-8"))
-    offenders = [
-        f"{fn.name}:{line}"
-        for fn in ast.walk(tree)
-        if isinstance(fn, ast.AsyncFunctionDef)
-        for line in _blocking_calls_in(fn)
-    ]
+    offenders = []
+    for src_path in _iter_api_sources():
+        tree = ast.parse(src_path.read_text(encoding="utf-8"))
+        for fn in ast.walk(tree):
+            if isinstance(fn, ast.AsyncFunctionDef):
+                for line in _blocking_calls_in(fn):
+                    offenders.append(f"{src_path.name}:{fn.name}:{line}")
     assert not offenders, (
         "blocking HTTP call inside async def (wrap it in asyncio.to_thread): "
         + ", ".join(sorted(offenders))

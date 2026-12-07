@@ -41,7 +41,7 @@ class TestAllows:
     def test_every_path_the_mcp_tools_call_is_allowed(self):
         # Read the tool implementations rather than a hand-kept list, so a new
         # tool calling a new endpoint fails here instead of in production.
-        src = (ROOT / "mcp_server.py").read_text()
+        src = (ROOT / "peakclips" / "mcp" / "server.py").read_text()
         calls = re.findall(r'client\.(get|post|put|delete)\(f?"([^"]+)"', src)
         calls += [(m.lower(), p) for m, p in
                   re.findall(r'_job_call\(client, "(GET|POST|PUT|DELETE)", f?"([^"]+)"', src)]

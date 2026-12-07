@@ -15,7 +15,7 @@ import statistics
 import subprocess
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
+import peakclips.video.ffmpeg as ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
 
 _SURPRISE_MARKERS_RE = re.compile(
     r"(?:"

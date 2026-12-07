@@ -12,8 +12,8 @@ same directory are still public to whoever has the job id.
 """
 import pytest
 
-media_auth = pytest.importorskip("media_auth")
-restoring_static = pytest.importorskip("restoring_static")
+media_auth = pytest.importorskip("peakclips.core.media_auth")
+restoring_static = pytest.importorskip("peakclips.storage.restoring_static")
 
 
 class TestTheGuardIsWiredIn:

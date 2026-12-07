@@ -16,8 +16,8 @@ import pytest
 
 app_module = pytest.importorskip("app")
 pytest.importorskip("numpy")
-import pro_mode  # noqa: E402
-import recut  # noqa: E402
+import peakclips.video.pro_mode as pro_mode  # noqa: E402
+import peakclips.video.recut as recut  # noqa: E402
 
 JOB_ID = "clip-mode-endpoint-test-job"
 

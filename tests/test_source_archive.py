@@ -18,6 +18,7 @@ import asyncio
 import io
 import json
 import os
+import sys
 import time
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -242,6 +243,7 @@ class TestUploadConcurrency:
         assert len(r2.source_keys()) == 6
         assert peak[0] <= sa.UPLOAD_CONCURRENCY == 2
 
+    @pytest.mark.skipif(sys.platform == "win32", reason="POSIX open-file unlink semantics")
     def test_the_bytes_survive_a_sweep_while_queued(self, r2, source_file, monkeypatch):
         # The disk sweeps may delete the name while the upload waits for its
         # slot; the handle opened before the wait still reads the file.

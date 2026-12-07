@@ -13,7 +13,7 @@ from decimal import Decimal
 import pytest
 
 metering = pytest.importorskip("cloud.metering")
-from yt_clients import LiveStreamOnAir, NotASingleVideo, live_not_ready  # noqa: E402
+from peakclips.video.yt_clients import LiveStreamOnAir, NotASingleVideo, live_not_ready  # noqa: E402
 
 URL = "https://www.youtube.com/watch?v=abcdefghijk"
 
@@ -38,8 +38,8 @@ def _fake_ytdl(monkeypatch, attempts, info):
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    import security_utils
-    import source_cache
+    import peakclips.core.security as security_utils
+    import peakclips.storage.source_cache as source_cache
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setattr(source_cache, "probe_get", lambda url: None)
     monkeypatch.setattr(source_cache, "probe_put", lambda *a, **k: None)

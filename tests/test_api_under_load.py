@@ -7,7 +7,7 @@ import os
 import time
 
 import app as app_module
-import remote_worker as rw
+import peakclips.workers.remote_worker as rw
 from cloud import database, owner_cache
 
 
@@ -178,7 +178,7 @@ def test_the_source_transfer_can_be_capped(tmp_path, monkeypatch):
 
 def test_a_child_probe_brings_back_what_it_learned(monkeypatch):
     from cloud import metering
-    from yt_clients import NotASingleVideo
+    from peakclips.video.yt_clients import NotASingleVideo
 
     def _probe(url, allow_paid=True):
         metering._probe_facts[url] = {"at": time.time(), "max_height": 1080, "duration": 60}

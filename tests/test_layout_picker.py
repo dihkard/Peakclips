@@ -1,17 +1,19 @@
 import sys
 import types
 
-import layout_picker
-from layout_picker import _module_flags, apply, pick
+import peakclips.video.layout_picker as layout_picker
+from peakclips.video.layout_picker import _module_flags, apply, pick
 
 
 def fake_modules(monkeypatch, **initial):
     """Install stand-in layout modules so apply() can be tested without them."""
     made = {}
+    import peakclips.video as _video_pkg
     for name in ("split_layout", "screencast_layout", "active_speaker"):
-        module = types.ModuleType(name)
+        module = types.ModuleType(f"peakclips.video.{name}")
         module.ENABLED = initial.get(name, False)
-        monkeypatch.setitem(sys.modules, name, module)
+        monkeypatch.setitem(sys.modules, f"peakclips.video.{name}", module)
+        monkeypatch.setattr(_video_pkg, name, module, raising=False)
         made[name] = module
     return made
 

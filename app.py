@@ -1,7 +1,7 @@
 import os
-import llm_backend
-import ai_router as _ai_router
-import peakclips_db as _peakclips_db
+import peakclips.ai.llm_backend as llm_backend
+import peakclips.ai.router as _ai_router
+import peakclips.core.db as _peakclips_db
 import re
 import sys
 import uuid
@@ -32,17 +32,17 @@ from fastapi.responses import (HTMLResponse, FileResponse, JSONResponse, Streami
                                RedirectResponse, Response)
 from starlette.background import BackgroundTask
 from pydantic import BaseModel
-from s3_uploader import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
-import recut
-import ffmpeg_utils
-import layout_ranges
-import watermarked
-import media_auth
-import remote_worker
-import source_cache
-import yt_account
-import api_role as _api_role
-from jsonfile import write_json_atomic
+from peakclips.storage.s3 import upload_job_artifacts, list_all_clips, upload_actor_to_s3, list_actor_gallery, upload_video_to_gallery, list_video_gallery
+import peakclips.video.recut as recut
+import peakclips.video.ffmpeg as ffmpeg_utils
+import peakclips.video.layout_ranges as layout_ranges
+import peakclips.video.watermarked as watermarked
+import peakclips.core.media_auth as media_auth
+import peakclips.workers.remote_worker as remote_worker
+import peakclips.storage.source_cache as source_cache
+import peakclips.video.yt_account as yt_account
+import peakclips.core.api_role as _api_role
+from peakclips.core.jsonfile import write_json_atomic
 
 load_dotenv()
 
@@ -737,7 +737,7 @@ async def _reserve_after_job_limit(request, user, url, input_path, job_id, max_m
         else:
             minutes = await loop.run_in_executor(None, _metering.probe_file_minutes, input_path)
     except Exception as e:
-        from yt_clients import LiveStreamOnAir, NotASingleVideo
+        from peakclips.video.yt_clients import LiveStreamOnAir, NotASingleVideo
         if isinstance(e, LiveStreamOnAir):
             raise HTTPException(status_code=400, detail=str(e))
         if isinstance(e, NotASingleVideo):
@@ -1642,7 +1642,7 @@ def _strip_burned_captions(output_dir, filename, materialize=True):
     ``materialize`` is False (the caller strips the hook next and never opens
     it). Encodes: call it off the event loop.
     """
-    import hooks
+    import peakclips.video.hooks as hooks
     filename = _strip_watermark_copy(output_dir, filename)
     while True:
         m = re.match(r'^subtitled_\d+_(.+)$', filename)
@@ -2535,6 +2535,12 @@ def _resume_candidates(held: set, now: float):
             write_json_atomic(manifest_path, m)
         except Exception:
             pass
+        # Disk cleanup for picked resumed jobs happens here (in the worker
+        # thread on periodic scans) so _register_resumed touches no filesystem.
+        remote_worker.clear(
+            os.path.join(OUTPUT_DIR, job_id),
+            purge=m.get("stage") != _DELIVERY_STAGE,
+        )
         picked.append((job_id, m))
     return keep_reservations, picked
 
@@ -2558,11 +2564,26 @@ def _apply_rate_cap(env) -> None:
         env.pop("CUT_MAX_FPS", None)
 
 
-def _register_resumed(picked) -> int:
+def _register_resumed(picked, clear_remote: bool = True) -> int:
     """Loop part of the resume scan: a record and a heap entry per picked
     manifest. The heap orders them by submission time, whatever order the
     directory listing gave."""
     resumed = 0
+    base_env = child_env()
+    if BILLING_ENABLED:
+        try:
+            from cloud import proxy_ledger as _pl
+            if _pl.budget_exceeded_sync():
+                base_env.pop("PROXY_URL", None)  # daily paid-proxy budget hit
+        except Exception:
+            pass
+    managed_gemini_key = None
+    if BILLING_ENABLED:
+        try:
+            managed_gemini_key = managed_keys.gemini_key()
+        except Exception:
+            managed_gemini_key = None
+
     for job_id, m in picked:
         if job_id in jobs:
             continue  # registered while the disk was being read
@@ -2572,18 +2593,9 @@ def _register_resumed(picked) -> int:
         job_path = os.path.join(OUTPUT_DIR, job_id)
         # Rebuild env from scratch — the manifest holds no secrets. Managed
         # (cloud) jobs get the server key; self-host falls back to its env key.
-        env = child_env()
-        try:
-            from cloud import proxy_ledger as _pl
-            if BILLING_ENABLED and _pl.budget_exceeded_sync():
-                env.pop("PROXY_URL", None)  # daily paid-proxy budget hit
-        except Exception:
-            pass
-        if BILLING_ENABLED and user_id is not None:
-            try:
-                env["GEMINI_API_KEY"] = managed_keys.gemini_key()
-            except Exception:
-                pass
+        env = dict(base_env)
+        if BILLING_ENABLED and user_id is not None and managed_gemini_key is not None:
+            env["GEMINI_API_KEY"] = managed_gemini_key
         if m.get("watermark"):
             env["WATERMARK"] = "1"
         else:
@@ -2601,10 +2613,10 @@ def _register_resumed(picked) -> int:
             env.pop("DOWNLOAD_SKIP_STATICS", None)
 
         priority = int(m.get("priority", 2))
-        # Whatever a remote worker was doing for the instance that held this
-        # job is void now: its next call is refused and it drops the job. A
-        # job cut during its delivery keeps the clips it is delivering.
-        remote_worker.clear(job_path, purge=m.get("stage") != _DELIVERY_STAGE)
+        if clear_remote:
+            # Direct callers (or sync unit tests) still void stale worker
+            # claims; periodic scans already cleared them in _resume_candidates.
+            remote_worker.clear(job_path, purge=m.get("stage") != _DELIVERY_STAGE)
         jobs[job_id] = {
             'status': 'queued',
             'logs': _TimedLog([f"♻️ Resuming your video after a server update (attempt {attempts})."]),
@@ -2661,7 +2673,7 @@ def _resume_interrupted_jobs() -> set:
     simply not resumed; its reservation is then refunded as a normal orphan.
     """
     keep, picked = _resume_candidates(set(jobs), time.time())
-    _register_resumed(picked)
+    _register_resumed(picked, clear_remote=False)
     return keep
 
 
@@ -2669,7 +2681,7 @@ async def _resume_interrupted_jobs_async() -> set:
     """The periodic resume scan: the manifests are read (and rewritten) in a
     worker thread, only the records and the heap are touched on the loop."""
     keep, picked = await asyncio.to_thread(_resume_candidates, set(jobs), time.time())
-    _register_resumed(picked)
+    _register_resumed(picked, clear_remote=False)
     _start_pending_deliveries()
     return keep
 
@@ -3496,32 +3508,16 @@ _DELIVERY_STAGE = "delivering"
 # _DELIVERY_VISIBLE_AFTER, before anything tells the caller (webhook, email),
 # so a caller that polls on the webhook already reads 'completed'.
 def _safe_parse_auto_publish(raw: Any) -> Optional[dict]:
-    if isinstance(raw, dict):
-        return raw
-    if isinstance(raw, str) and raw.strip():
-        try:
-            parsed = json.loads(raw)
-            return parsed if isinstance(parsed, dict) else None
-        except Exception:
-            return None
-    return None
+    from peakclips.workers.delivery import safe_parse_auto_publish
+
+    return safe_parse_auto_publish(raw)
 
 
 async def _auto_publish_job_finished(job_id, job):
     """Run Peakclips viral copy + social auto-publishing when a clip job succeeds."""
-    if not isinstance(job, dict) or job.get("status") != "completed":
-        return
-    try:
-        import social_publisher
-        summary = await asyncio.to_thread(social_publisher.handle_job_auto_publish, job_id, job)
-        if summary.get("enabled"):
-            # Persist enriched viral_pack back to SQLite job record.
-            _peakclips_db.upsert_job_record(
-                job_id,
-                {"result": job.get("result")},
-            )
-    except Exception as exc:
-        print(f"⚠️ [AutoPublish] Job {job_id} post-render hook error: {exc}")
+    from peakclips.workers.delivery import auto_publish_job_finished
+
+    await auto_publish_job_finished(job_id, job)
 
 
 _DELIVERY_STEPS = (
@@ -4115,7 +4111,7 @@ async def _deliver_webhook(url, body: bytes, secret):
     headers = {"Content-Type": "application/json", "User-Agent": "Peakclips-Webhook/1.0"}
     if secret:
         headers["X-Peakclips-Signature"] = _sign_webhook(body, secret)
-    from security_utils import assert_public_url, UnsafeURLError
+    from peakclips.core.security import assert_public_url, UnsafeURLError
     loop = asyncio.get_event_loop()
     for attempt, delay in enumerate(WEBHOOK_RETRY_DELAYS, 1):
         if delay:
@@ -4501,7 +4497,7 @@ async def lifespan(app: FastAPI):
         # The front processes answer /api/status from what this publishes.
         asyncio.create_task(_status_publisher())
         try:
-            import social_publisher
+            import peakclips.publishing.publisher as social_publisher
             asyncio.create_task(social_publisher.scheduler_loop())
         except Exception as _pub_exc:
             print(f"⚠️ Failed to start Auto-Publish scheduler loop: {_pub_exc}")
@@ -4588,15 +4584,15 @@ if BILLING_ENABLED:
 
 # MCP server (/mcp): the pipeline as agent-callable tools. Works in both modes —
 # cloud requires an osk_ API key, self-host keeps BYOK (see mcp_server.py).
-import mcp_server as _mcp_server
+import peakclips.mcp.server as _mcp_server
 app.include_router(_mcp_server.router)
 
 # Free public tools behind the /tools SEO pages: YouTube transcript (existing
 # captions only, never the GPU) and the title/description/tag generator.
-import free_tools as _free_tools
+import peakclips.api.free_tools as _free_tools
 app.include_router(_free_tools.router)
 
-import peakclips_api as _peakclips_api
+import peakclips.api.studio as _peakclips_api
 app.include_router(_peakclips_api.router)
 
 # Enable CORS for frontend. Cloud mode locks this down to the configured origins;
@@ -4906,8 +4902,8 @@ async def issue_media_token(request: Request):
 # tries to bring the job back from R2 (see restoring_static.py): the players
 # of a reopened project used to 404 while the transcript requests were still
 # restoring it. Late-bound lambda: the restorer is defined further down.
-from restoring_static import RestoringStaticFiles
-import media_auth
+from peakclips.storage.restoring_static import RestoringStaticFiles
+import peakclips.core.media_auth as media_auth
 app.mount("/videos", RestoringStaticFiles(
     directory=OUTPUT_DIR,
     guard=_media_guard,
@@ -4996,7 +4992,7 @@ def _visible_logs_timed(logs):
         times = None
     if not BILLING_ENABLED or DEBUG_LOGS:
         return list(logs), list(times) if times is not None else None
-    from log_view import FriendlyLogFold, friendly_logs_timed
+    from peakclips.core.log_view import FriendlyLogFold, friendly_logs_timed
     if isinstance(logs, _TimedLog):
         # Polled every 2 s by each open tab: fold only the lines that arrived
         # since the last poll (the fold lives on the log itself, so it goes
@@ -5027,7 +5023,7 @@ def _visible_logs(logs):
     """
     if not BILLING_ENABLED or DEBUG_LOGS:
         return logs
-    from log_view import friendly_logs
+    from peakclips.core.log_view import friendly_logs
     return friendly_logs(logs)
 
 
@@ -5949,8 +5945,8 @@ async def _validate_source_url(url: str):
     search / playlist / channel page (yt_clients). The download and the
     metering probe check the same things again; this is the one in front of
     the quality probe, which used to have none."""
-    from security_utils import assert_public_url, UnsafeURLError
-    from yt_clients import youtube_non_video_reason
+    from peakclips.core.security import assert_public_url, UnsafeURLError
+    from peakclips.video.yt_clients import youtube_non_video_reason
     try:
         await asyncio.get_event_loop().run_in_executor(None, assert_public_url, url)
     except UnsafeURLError as e:
@@ -6279,7 +6275,7 @@ async def process_estimate(req: EstimateRequest, request: Request):
                 # says nothing, and the submit probes for itself.
                 return {"billing": True, "outcome": None}
             except Exception as e:
-                from yt_clients import NotASingleVideo
+                from peakclips.video.yt_clients import NotASingleVideo
                 if isinstance(e, NotASingleVideo):
                     return {"billing": True, "outcome": None, "error": str(e)}
                 return {"billing": True, "outcome": None}
@@ -6430,7 +6426,7 @@ async def process_endpoint(
     # Completion callback: reject unsafe targets NOW (clear 400) — delivery
     # re-validates anyway, but failing at submit is the debuggable behavior.
     if webhook_url:
-        from security_utils import assert_public_url, UnsafeURLError
+        from peakclips.core.security import assert_public_url, UnsafeURLError
         try:
             await asyncio.get_event_loop().run_in_executor(
                 None, assert_public_url, webhook_url)
@@ -6511,7 +6507,7 @@ async def process_endpoint(
     # byte-for-byte; the dashboard sends an explicit value either way.
     if str(auto_hook).lower() in ("1", "true", "yes"):
         env["AUTO_HOOK"] = "1"
-        from hooks import HOOK_STYLES
+        from peakclips.video.hooks import HOOK_STYLES
         if auto_hook_style in HOOK_STYLES:
             env["AUTO_HOOK_STYLE"] = auto_hook_style
         print(f"[auto-hook] job={job_id} style={env.get('AUTO_HOOK_STYLE', 'classic')}")
@@ -7496,11 +7492,11 @@ async def _ensure_job_files(job_id: str, request: Request) -> bool:
         return False
 
 
-from editor import VideoEditor
-from subtitles import generate_srt, generate_ass, burn_subtitles, generate_srt_from_video, CAPTION_PRESETS
-from hooks import add_hook_to_video
-from translate import translate_video, get_supported_languages
-from thumbnail import (analyze_video_for_titles, refine_titles, generate_thumbnail,
+from peakclips.video.editor import VideoEditor
+from peakclips.video.subtitles import generate_srt, generate_ass, burn_subtitles, generate_srt_from_video, CAPTION_PRESETS
+from peakclips.video.hooks import add_hook_to_video
+from peakclips.ai.translate import translate_video, get_supported_languages
+from peakclips.video.thumbnail import (analyze_video_for_titles, refine_titles, generate_thumbnail,
                        generate_youtube_description, extract_face_frames)
 
 class EditRequest(BaseModel):
@@ -7775,7 +7771,7 @@ async def get_clip_transcript(job_id: str, clip_index: int, request: Request):
     # text, same CAPTION_OFFSET_SECONDS nudge); default stays the Remotion JSON.
     fmt = (request.query_params.get("format") or "json").lower()
     if fmt in ("srt", "vtt"):
-        from subtitles import clip_subtitle_text
+        from peakclips.video.subtitles import clip_subtitle_text
         text = clip_subtitle_text(transcript, clip_start, clip_end, fmt=fmt)
         media = ("text/vtt; charset=utf-8" if fmt == "vtt"
                  else "application/x-subrip; charset=utf-8")
@@ -8234,7 +8230,7 @@ async def set_clip_mode(req: ClipModeRequest, request: Request):
 
 
 async def _set_clip_mode_locked(req: ClipModeRequest, request: Request, job):
-    import pro_mode
+    import peakclips.video.pro_mode as pro_mode
     output_dir = os.path.join(OUTPUT_DIR, req.job_id)
     json_files = glob.glob(os.path.join(output_dir, "*_metadata.json"))
     if not json_files:
@@ -9108,7 +9104,7 @@ async def add_subtitles(req: SubtitleRequest, request: Request):
             finally:
                 # The ASR models must not stay resident in the API process:
                 # they held 7.7 GB of VRAM idle (transcribe_backends.release_models).
-                import transcribe_backends
+                import peakclips.ai.transcribe as transcribe_backends
                 await loop.run_in_executor(None, transcribe_backends.release_models)
             if not success:
                 raise HTTPException(status_code=400, detail="No words found for this clip range.")
@@ -9436,7 +9432,7 @@ async def translate_clip(
     # Validate target_language against the allowlist to prevent path traversal.
     # An unvalidated language code would be embedded directly in the output
     # filename; a value like "../other-job/clip" would escape output_dir.
-    from translate import SUPPORTED_LANGUAGES as _SUPPORTED_LANGUAGES
+    from peakclips.ai.translate import SUPPORTED_LANGUAGES as _SUPPORTED_LANGUAGES
     if req.target_language not in _SUPPORTED_LANGUAGES:
         raise HTTPException(
             status_code=400,
@@ -9492,7 +9488,7 @@ async def translate_clip(
     # AI Act art. 50(2): the voice in this file was synthesised, so the file
     # says so in a way a machine can read. Best-effort by design — see
     # ffmpeg_utils.mark_ai_generated.
-    from ffmpeg_utils import mark_ai_generated
+    from peakclips.video.ffmpeg import mark_ai_generated
     await loop.run_in_executor(
         None, lambda: mark_ai_generated(output_path, "AI voice dubbing"))
 
@@ -9543,8 +9539,8 @@ def _post_video_blocking(url, headers, data, file_path, filename, timeout):
         return client.post(url, headers=headers, data=data, files=files)
 
 
-import social_platforms
-from social_platforms import YOUTUBE_TITLE_MAX, youtube_title  # noqa: F401  (re-exported)
+import peakclips.publishing.platforms as social_platforms
+from peakclips.publishing.platforms import YOUTUBE_TITLE_MAX, youtube_title  # noqa: F401  (re-exported)
 
 
 def _checked_platforms(platforms) -> List[str]:
@@ -10025,7 +10021,7 @@ async def social_total_impressions(
     native posts too: social_metrics.summarise keeps only our posts published
     in the window, latest snapshot each.
     """
-    import social_metrics
+    import peakclips.publishing.metrics as social_metrics
 
     days = _PERIOD_DAYS.get(period or "", 30)
     window_start = (datetime.fromisoformat(start_date).replace(tzinfo=timezone.utc)
@@ -10088,7 +10084,7 @@ def _start_post_metrics_refresh(api_key, profile, since) -> bool:
 
 
 async def _refresh_post_metrics(api_key, profile, since):
-    import social_metrics
+    import peakclips.publishing.metrics as social_metrics
     from cloud.social_profiles import profile_token
     async with _metrics_refresh_lock:
         try:
@@ -10214,7 +10210,7 @@ async def _probe_thumbnail_url(request, url, user):
     try:
         minutes = await _metering.run_probe(url, allow_paid=paid_allowed)
     except Exception as e:
-        from yt_clients import NotASingleVideo
+        from peakclips.video.yt_clients import NotASingleVideo
         if isinstance(e, NotASingleVideo):
             raise HTTPException(status_code=400, detail=str(e))
         raise HTTPException(status_code=400,
@@ -10375,7 +10371,7 @@ async def thumbnail_upload(
             finally:
                 # See transcribe_backends.release_models: the API process is
                 # long-lived and the GPU is shared with every running job.
-                import transcribe_backends
+                import peakclips.ai.transcribe as transcribe_backends
                 await loop.run_in_executor(None, transcribe_backends.release_models)
             segments = transcript.get("segments", [])
             duration = segments[-1]["end"] if segments else 0
@@ -10982,7 +10978,7 @@ async def thumbnail_publish_status(publish_id: str, request: Request):
 # SaaSShorts: AI UGC Video Generator for SaaS Products
 # ═══════════════════════════════════════════════════════════════════════
 
-from saasshorts import (
+from peakclips.api.saasshorts import (
     scrape_website,
     research_saas_online,
     analyze_saas,
@@ -11625,12 +11621,12 @@ async def saasshorts_generate(
         if req.selected_actor_url.startswith("http"):
             # Download from S3 public URL to job output dir
             import httpx
-            from security_utils import assert_public_url
+            from peakclips.core.security import assert_public_url
             actor_local = os.path.join(job_output_dir, "selected_actor.png")
 
             def _fetch_actor():
                 # SSRF guard: block private / metadata hosts before fetching.
-                import ssrf_guard
+                import peakclips.core.ssrf as ssrf_guard
                 safe_actor_url = assert_public_url(req.selected_actor_url)
                 with ssrf_guard.guarded(), httpx.Client(timeout=30.0) as client:
                     resp = client.get(safe_actor_url)

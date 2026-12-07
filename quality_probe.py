@@ -44,8 +44,8 @@ def main() -> int:
     # result is the fail-open "unknown", so the caller carries on and the
     # real probe / download refuse the URL with their own message.
     try:
-        from security_utils import assert_public_url
-        from yt_clients import youtube_non_video_reason
+        from peakclips.core.security import assert_public_url
+        from peakclips.video.yt_clients import youtube_non_video_reason
         assert_public_url(args.url)
         if youtube_non_video_reason(args.url):
             raise ValueError("not a single video")
@@ -54,7 +54,7 @@ def main() -> int:
         return 0
     try:
         import yt_dlp
-        import ssrf_guard
+        import peakclips.core.ssrf as ssrf_guard
 
         warnings = []
 
@@ -72,7 +72,7 @@ def main() -> int:
                 warnings.append(str(msg))
 
         import contextlib
-        import yt_account
+        import peakclips.video.yt_account as yt_account
         # One of the configured accounts; a cookies file next to the script
         # (self-host) when the environment has none.
         session = yt_account.Session()

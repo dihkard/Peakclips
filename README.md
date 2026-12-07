@@ -55,10 +55,10 @@ Unlike naive silence splitters, Peakclips aligns three signal layers before cutt
 - **Interactive Landing & 3D Video Ribbon (`Three.js` + `React`)**: Hardware-accelerated WebGL ribbon hero transitioning into a responsive creator showcase grid, paired with an interactive `9:16 | 1:1 | 16:9` signal workbench and weekly publishing queue.
 - **Multimodal Signal Fusion (`intelligence/`)**: Fuses acoustic bursts, live stream chat spikes, and topic boundaries to prevent abrupt mid-sentence cuts.
 - **Face-Tracked Reframing (`YOLOv8` + `MediaPipe`)**: Smoothly tracks active speakers, stacks dual speakers for podcasts, and anchors word-synced ASS subtitles along clean visual seams.
-- **Multi-Provider AI Routing (`ai_router.py`)**: Run completely locally with **Ollama** and `faster-whisper`, or route across **Gemini**, **OpenRouter**, **Groq**, **OpenAI**, and **Anthropic Claude** with persistent SQLite configuration (`output/peakclips.db`).
-- **Peakclips Studio (`#app`) & Publishing**: Source/program monitors, segment recutting, thumbnail generation, voice dubbing, and scheduled export workflows.
-- **Auto Publish & Multi-Engine Social Distribution (`social_accounts.py`, `social_publisher.py`, `viral_copy.py`)**: Automatically generate scroll-stopping 3-second hooks, SEO YouTube Shorts titles/tags, platform-native captions, and hashtags, then auto-publish or stagger via smart queues across **Postiz** (`gitroomhq/postiz-app` Public API v1 / optional Docker sidecar), **Native Direct OAuth2** (YouTube, TikTok, Instagram, Threads, X, LinkedIn), **Instant Channels** (Bluesky ATProto, Discord Webhooks, Telegram Bots, HMAC Webhooks), or **Upload-Post**.
-- **Headless CLI (`cli/`) & MCP (`mcp_server.py`)**: Script batch jobs from the terminal or connect AI coding agents directly over HTTP/stdio MCP.
+- **Multi-Provider AI Routing (`peakclips/ai/router.py`)**: Run locally with **Ollama** and `faster-whisper`, or route requests across **Gemini**, **OpenRouter**, **Groq**, **OpenAI**, and **Anthropic Claude** backed by SQLite configuration (`output/peakclips.db`).
+- **Peakclips Studio (`#app`) & Publishing**: Source/program monitors, segment recutting, thumbnail generation, voice dubbing, and scheduled exports.
+- **Auto Publish & Social Distribution (`peakclips/publishing/`)**: Generate 3-second opening hooks, YouTube Shorts titles and tags, platform captions, and hashtags, then publish immediately or stagger posts via smart queues across **Postiz** (`gitroomhq/postiz-app` Public API v1 / optional Docker sidecar), **Direct OAuth2** (YouTube, TikTok, Instagram, Threads, X, LinkedIn), and **Instant Channels** (Bluesky ATProto, Discord Webhooks, Telegram Bots, HMAC Webhooks).
+- **Headless CLI (`cli/`) & MCP (`peakclips/mcp/server.py`, `mcp_stdio.py`)**: Run batch jobs from the terminal or connect coding agents over HTTP or stdio MCP.
 
 ---
 
@@ -66,21 +66,30 @@ Unlike naive silence splitters, Peakclips aligns three signal layers before cutt
 
 ```text
 Peakclips/
-├── app.py                 # FastAPI backend, worker queue & API endpoints
-├── peakclips_api.py       # Multimodal workbench, live studio & auto-publish API routes
-├── peakclips_db.py        # Thread-safe SQLite store (profiles, sessions, queues & AI keys)
-├── viral_copy.py          # AI + offline viral hooks, SEO titles, captions & # tags
-├── social_accounts.py     # Postiz Public API v1, Direct OAuth2 & Instant social connectors
-├── social_publisher.py    # Persistent SQLite scheduler & post-render auto-publish worker
-├── intelligence/          # Audio z-score, Twitch/Kick chat velocity & context engine
-├── ai_router.py           # Unified routing across Ollama, Gemini, OpenRouter, Groq & Claude
-├── reframe_v2.py          # MediaPipe + YOLOv8 face-tracked 9:16 / 1:1 / 16:9 reframing
-├── burned_subtitles.py    # Word-level ASS caption synthesis via FFmpeg
-├── mcp_server.py          # Model Context Protocol server for external agents
-├── dashboard/             # React 18 + Vite + Tailwind + Three.js landing & Studio UI
-├── render-service/        # Remotion server-side render worker
-├── cli/                   # Headless Python CLI
-└── tests/                 # Automated pytest suite
+├── app.py                   # FastAPI backend, job queue, worker scheduler & HTTP entrypoints
+├── main.py                  # Video clipping & render pipeline entrypoint
+├── serve.py                 # Uvicorn server launcher
+├── worker.py                # Remote render worker daemon
+├── front.py                 # Lightweight front-door proxy entrypoint
+├── mcp_stdio.py             # Stdio transport entrypoint for MCP clients
+├── quality_probe.py         # Standalone quality inspection script
+├── peakclips/
+│   ├── core/                # Paths, SQLite persistence, SSRF/URL guards, media tokens & logging
+│   ├── storage/             # Source cache, S3 archival, restoring static handler & file hosts
+│   ├── ai/                  # Provider router, Gemini, OpenRouter/local LLM, Whisper & viral copy
+│   ├── video/               # MediaPipe/YOLO reframing, ASS captions, thumbnails, hooks & recutting
+│   ├── publishing/          # Postiz v1 client, OAuth2 PKCE, direct APIs & scheduled delivery loop
+│   ├── api/                 # Studio router split by auth, profiles, AI config, live capture & publish
+│   ├── workers/             # Remote worker protocol & post-render auto-publish delivery helpers
+│   └── mcp/                 # Model Context Protocol HTTP handlers & UI metadata
+├── intelligence/            # Audio z-score, Twitch/Kick chat velocity & narrative context engine
+├── live/                    # Live stream monitor, recorder & rolling clip detector
+├── cloud/                   # Optional SaaS billing, tenant ledger, log archive & alerting
+├── dashboard/               # React 18 + Vite + Tailwind + Three.js landing & Studio workspace
+├── remotion/                # Shared Remotion compositions, styles & fonts
+├── render-service/          # Express + Remotion server-side render worker
+├── cli/                     # Headless Python CLI
+└── tests/                   # Automated pytest test suite
 ```
 
 ---

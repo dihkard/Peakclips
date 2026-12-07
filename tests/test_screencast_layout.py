@@ -1,5 +1,5 @@
-import screencast_layout
-from screencast_layout import (
+import peakclips.video.screencast_layout as screencast_layout
+from peakclips.video.screencast_layout import (
     content_side,
     overlapping_width,
     screencast_filtergraph,

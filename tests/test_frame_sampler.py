@@ -2,7 +2,7 @@ import cv2
 import numpy as np
 import pytest
 
-import frame_sampler
+import peakclips.video.frame_sampler as frame_sampler
 
 N_FRAMES = 60
 
@@ -82,7 +82,7 @@ def test_it_seeks_once_the_target_is_a_gop_away(monkeypatch):
     """Decoding forward only pays up to about the cut's keyframe spacing."""
     import importlib
 
-    import ffmpeg_utils
+    import peakclips.video.ffmpeg as ffmpeg_utils
     assert frame_sampler.MAX_FORWARD == ffmpeg_utils.cut_gop() + 16
     monkeypatch.setenv("CUT_GOP", "0")                      # the encoder's ~250 frames
     try:

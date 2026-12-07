@@ -1,8 +1,8 @@
 """Tests for the ElevenLabs retry helper."""
 import pytest
 
-import translate
-from translate import _with_retry, _TransientHTTPError
+import peakclips.ai.translate as translate
+from peakclips.ai.translate import _with_retry, _TransientHTTPError
 
 
 @pytest.fixture(autouse=True)

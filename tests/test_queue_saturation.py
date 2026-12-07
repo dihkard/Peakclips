@@ -534,7 +534,7 @@ class TestBrakeClips:
         assert job["env"]["CLIP_TARGET_MAX"] == "4" and job["env"]["CLIP_TARGET_MIN"] == "4"
 
     def test_clip_targets_reach_the_selection(self, sat, monkeypatch):
-        from clip_selection import clip_count_targets
+        from peakclips.video.clip_selection import clip_count_targets
         job = {"env": {}, "logs": []}
         app_module._apply_brake_clips(job)
         for k, v in job["env"].items():
@@ -542,7 +542,7 @@ class TestBrakeClips:
         assert clip_count_targets(10) == (3, 3)
 
     def test_log_line_is_visible_in_cloud(self):
-        from log_view import friendly_logs
+        from peakclips.core.log_view import friendly_logs
         line = app_module.BRAKE_CLIPS_LOG.format(n=3)
         assert friendly_logs([line]) == [line]
         assert friendly_logs([app_module.QUEUE_EXPIRED_LOG]) == [app_module.QUEUE_EXPIRED_LOG]
@@ -591,7 +591,7 @@ class TestBrakeClips:
         cap(job, FREE)
         assert job["env"]["CLIP_TARGET_MIN"] == job["env"]["CLIP_TARGET_MAX"] == "2"
         assert job["logs"][-1] == app_module.FREE_CLIPS_LOG.format(n=2)
-        from log_view import friendly_logs
+        from peakclips.core.log_view import friendly_logs
         assert friendly_logs([job["logs"][-1]]) == [job["logs"][-1]]
         # The user's own smaller target stays.
         job = {"env": {"CLIP_TARGET_MIN": "1", "CLIP_TARGET_MAX": "1"}, "logs": [],

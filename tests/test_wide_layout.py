@@ -9,12 +9,12 @@ import cv2
 import numpy as np
 import pytest
 
-import gpu_render
-import hook_placement
-import layout_ranges
-import reframe_v2
-import screencast_layout
-from screencast_layout import (
+import peakclips.video.gpu_render as gpu_render
+import peakclips.video.hook_placement as hook_placement
+import peakclips.video.layout_ranges as layout_ranges
+import peakclips.video.reframe as reframe_v2
+import peakclips.video.screencast_layout as screencast_layout
+from peakclips.video.screencast_layout import (
     action_window_centre,
     content_band,
     crop_content_height,

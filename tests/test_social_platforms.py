@@ -1,7 +1,7 @@
 """The networks a clip can be posted to and the Upload-Post fields each one gets."""
 import pytest
 
-import social_platforms as sp
+import peakclips.publishing.platforms as sp
 
 
 def test_clean_keeps_known_networks_in_a_stable_order():

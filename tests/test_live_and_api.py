@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import app as backend_app
-import peakclips_db
+import peakclips.core.db as peakclips_db
 from live.worker import get_live_manager
 
 

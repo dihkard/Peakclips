@@ -5,8 +5,8 @@ pattern as test_mcp_protocol.py.
 """
 import asyncio
 
-import mcp_ui
-from mcp_server import TOOLS, handle_message
+import peakclips.mcp.ui as mcp_ui
+from peakclips.mcp.server import TOOLS, handle_message
 
 
 def _run(msg, tool_caller=None):

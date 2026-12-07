@@ -2,7 +2,7 @@
 import asyncio
 import re
 
-from subtitles import AUTO_CAPTION_STYLE, CAPTION_PRESETS, line_budget
+from peakclips.video.subtitles import AUTO_CAPTION_STYLE, CAPTION_PRESETS, line_budget
 
 
 def test_dashboard_offers_every_server_preset():
@@ -43,7 +43,7 @@ class _FakeClient:
 
 
 def _call(**args):
-    from mcp_server import _tool_add_subtitles
+    from peakclips.mcp.server import _tool_add_subtitles
     client = _FakeClient()
     asyncio.run(_tool_add_subtitles(client, {"job_id": "j", "clip_index": 0, **args}))
     return client.body
@@ -90,7 +90,7 @@ def _words(text, step=0.3):
 
 
 def _default_ass(tmp_path, text, **over):
-    from subtitles import generate_ass
+    from peakclips.video.subtitles import generate_ass
     st = {**AUTO_CAPTION_STYLE, **over}
     out = tmp_path / "c.ass"
     assert generate_ass(_words(text), 0, 60, str(out), max_chars=st["max_chars"],
@@ -107,7 +107,7 @@ def _lines(ass):
 
 
 def test_a_block_never_needs_a_second_line(tmp_path):
-    from subtitles import line_fitter, line_width, _LINE_UNITS
+    from peakclips.video.subtitles import line_fitter, line_width, _LINE_UNITS
     # Inside the character budget yet wider than the frame in Anton
     # capitals: this is the block that used to jump to two lines.
     text = "immortality, which is a mmmm wwww mmmm wwww il it is at if in"
@@ -128,6 +128,6 @@ def test_a_lone_word_wider_than_the_frame_is_narrowed(tmp_path):
 
 
 def test_an_unmeasured_font_keeps_the_old_wrapping(tmp_path):
-    from subtitles import line_fitter
+    from peakclips.video.subtitles import line_fitter
     assert line_fitter("Some Font Nobody Ships", 27) is None
     assert "WrapStyle: 0" in _default_ass(tmp_path, "one two three four", font_name="Verdana")

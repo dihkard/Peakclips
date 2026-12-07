@@ -150,6 +150,7 @@ def test_processes_sharing_the_spool_leave_each_others_chunks_alone(tmp_path):
     assert all("front1" not in key for _, key in s3.objects)
     assert len([n for n in os.listdir(tmp_path) if "front1" in n]) == 2
     # The front process died: an hour later its chunks are taken.
+    other.rotate()
     clock.t += 3600
     mine.write("engine later\n")
     up.upload_ready()

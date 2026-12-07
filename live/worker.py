@@ -19,9 +19,9 @@ from typing import Any, Dict, List, Optional, Sequence
 
 from pydantic import BaseModel, Field
 
-import ai_router
-import ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
-import peakclips_db
+import peakclips.ai.router as ai_router
+import peakclips.video.ffmpeg as ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
+import peakclips.core.db as peakclips_db
 from intelligence.chat_signals import (
     ChatMessage,
     KickPusherChatReader,
@@ -375,7 +375,7 @@ class LiveSessionRunner:
                     check=True,
                     timeout=15,
                 )
-                import transcribe_backends
+                import peakclips.ai.transcribe as transcribe_backends
 
                 tr = transcribe_backends.transcribe_media(wav_path)
                 segs = tr.get("segments") or []
@@ -815,7 +815,7 @@ class LiveSessionRunner:
                 },
             )
             try:
-                import social_publisher
+                import peakclips.publishing.publisher as social_publisher
                 pub_res = social_publisher.handle_job_auto_publish(
                     f"live_{self.session_id}",
                     live_clip={

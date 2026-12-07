@@ -41,46 +41,10 @@ import { SOCIAL_PLATFORMS } from './lib/socialPlatforms';
 import { track } from './lib/analytics';
 import { readConnectReturn, stripConnectReturn } from './lib/connectReturn';
 import { rememberTabAfterLogin } from './lib/tabAfterLogin';
-import { JobPollError, pollFailureAction } from './lib/jobPoll';
-
-// Enhanced "Encryption" using XOR + Base64 with a Salt
-// This is better than plain Base64 but still client-side.
-const SECRET_KEY = import.meta.env.VITE_ENCRYPTION_KEY || "Peakclips-Static-Salt-Change-Me";
-const ENCRYPTION_PREFIX = "ENC:";
-
-const encrypt = (text) => {
-  if (!text) return '';
-  try {
-    const xor = text.split('').map((c, i) =>
-      String.fromCharCode(c.charCodeAt(0) ^ SECRET_KEY.charCodeAt(i % SECRET_KEY.length))
-    ).join('');
-    return ENCRYPTION_PREFIX + btoa(xor);
-  } catch (e) {
-    console.error("Encryption failed", e);
-    return text;
-  }
-};
-
-const decrypt = (text) => {
-  if (!text) return '';
-  if (text.startsWith(ENCRYPTION_PREFIX)) {
-    try {
-      const raw = text.slice(ENCRYPTION_PREFIX.length);
-      // Check if it's plain base64 or our custom XOR (simple try)
-      const xor = atob(raw);
-      const result = xor.split('').map((c, i) =>
-        String.fromCharCode(c.charCodeAt(0) ^ SECRET_KEY.charCodeAt(i % SECRET_KEY.length))
-      ).join('');
-      return result;
-    } catch (e) {
-      // Fallback if decryption fails (might be old plain text)
-      return '';
-    }
-  }
-  // Backward compatibility: If no prefix, assume old plain text (or return empty if you want to force re-login)
-  // For migration: Return text as is, so it populates the field, and next save will encrypt it.
-  return text;
-};
+import { pollFailureAction } from './lib/jobPoll';
+import { encryptSecret as encrypt, decryptSecret as decrypt } from './lib/clientCrypto';
+import { stashPendingJob, peekPendingJob, clearPendingJob } from './lib/pendingJob';
+import { SESSION_KEY, SESSION_MAX_AGE, readableError, pollJob } from './hooks/useJobRunner';
 
 // Simple TikTok icon sine Lucide might not have it or it varies
 const TikTokIcon = ({ size = 16, className = "" }) => (
@@ -105,45 +69,6 @@ const isAutoProfileId = (username) => /^os_[0-9a-f]/i.test(username || "");
  * in a new tab, and a TTL because a request parked last week is not what the
  * user is doing now. File uploads cannot be serialised (a File is not JSON), so
  * those are only resumed within the same document, via the in-memory fallback. */
-const PENDING_JOB_KEY = 'os_pending_job';
-const PENDING_JOB_TTL_MS = 60 * 60 * 1000;
-let pendingJobInMemory = null;
-
-function stashPendingJob(data) {
-  const stamp = Date.now();
-  const entry = { stamp, data: { ...data, payload: typeof data?.payload === 'string' ? data.payload : null } };
-  pendingJobInMemory = { stamp, data };
-  try {
-    localStorage.setItem(PENDING_JOB_KEY, JSON.stringify(entry));
-  } catch (_) { /* private mode: the in-memory copy still covers same-document flows */ }
-  return stamp;
-}
-
-function peekPendingJob() {
-  try {
-    const raw = localStorage.getItem(PENDING_JOB_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed?.data?.payload && Date.now() - (parsed.stamp || 0) < PENDING_JOB_TTL_MS) {
-        return parsed;
-      }
-      localStorage.removeItem(PENDING_JOB_KEY);
-    }
-  } catch (_) { /* ignore */ }
-  // A File cannot survive a reload; this covers a sign-in that did not reload.
-  if (pendingJobInMemory && Date.now() - pendingJobInMemory.stamp < PENDING_JOB_TTL_MS) {
-    return pendingJobInMemory;
-  }
-  return null;
-}
-
-function clearPendingJob() {
-  pendingJobInMemory = null;
-  try {
-    localStorage.removeItem(PENDING_JOB_KEY);
-  } catch (_) { /* ignore */ }
-}
-
 const formatRetention = (seconds) => {
   if (seconds >= 86400) return `${Math.round(seconds / 86400)} day${seconds >= 172800 ? 's' : ''}`;
   if (seconds >= 3600) return `${Math.round(seconds / 3600)} hour${seconds >= 7200 ? 's' : ''}`;
@@ -262,33 +187,6 @@ const UserProfileSelector = ({ profiles, selectedUserId, onSelect, onConnect }) 
       )}
     </div>
   );
-};
-
-const SESSION_KEY = 'peakclips_session';
-
-// The server's own explanation for a rejected/failed job, readable: FastAPI
-// answers {"detail": "..."} or {"detail": {"message": ...}}. Showing the raw
-// JSON (or a generic "failed") hid actionable reasons such as "this video is
-// only 30s long", and new users in the tutorial saw only "That run failed".
-const readableError = (raw) => {
-  const text = String(raw || '').trim();
-  try {
-    const body = JSON.parse(text);
-    const d = body?.detail ?? body;
-    if (typeof d === 'string' && d) return d.slice(0, 300);
-    if (d && typeof d.message === 'string') return d.message.slice(0, 300);
-  } catch (_) { /* not JSON */ }
-  return text.replace(/^Error:\s*/, '').slice(0, 300) || 'Something went wrong.';
-};
-// Matches the self-host JOB_RETENTION_SECONDS default. A restore whose job was
-// already purged server-side (Cloud keeps it 1 h) gets a 404 from the status
-// poll, which clears the saved session (see lib/jobPoll.js).
-const SESSION_MAX_AGE = 86400000; // 24 hours
-
-const pollJob = async (jobId) => {
-  const res = await apiFetch(`/api/status/${jobId}`);
-  if (!res.ok) throw new JobPollError(res.status);
-  return res.json();
 };
 
 function App() {

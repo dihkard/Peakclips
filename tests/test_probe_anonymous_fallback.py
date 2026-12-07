@@ -46,7 +46,7 @@ def _fake_ytdl(monkeypatch, attempts, playable_anonymously=True):
 
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("STATIC_PROXY_URLS", "http://s1")
     monkeypatch.setenv("PROXY_URL", "http://paid")

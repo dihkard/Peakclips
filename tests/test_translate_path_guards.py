@@ -163,7 +163,7 @@ class TestTargetLanguagePathTraversal:
 
         # Also stub mark_ai_generated to avoid ffmpeg dependency
         try:
-            import ffmpeg_utils
+            import peakclips.video.ffmpeg as ffmpeg_utils
             monkeypatch.setattr(ffmpeg_utils, "mark_ai_generated", lambda *a, **k: None)
         except ImportError:
             pass
@@ -215,7 +215,7 @@ class TestClipIndexNegative:
 
         monkeypatch.setattr(app_module, "translate_video", fake_translate)
         try:
-            import ffmpeg_utils
+            import peakclips.video.ffmpeg as ffmpeg_utils
             monkeypatch.setattr(ffmpeg_utils, "mark_ai_generated", lambda *a, **k: None)
         except ImportError:
             pass

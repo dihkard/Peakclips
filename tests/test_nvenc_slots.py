@@ -1,11 +1,12 @@
 """NVENC encode slots: bin/ffmpeg caps how many job encodes share the card."""
-import fcntl
 import os
 import shutil
 import subprocess
 import time
 
 import pytest
+
+fcntl = pytest.importorskip("fcntl")
 
 WRAPPER = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
                        "bin", "ffmpeg")
@@ -153,7 +154,7 @@ def test_job_env_carries_the_cap(monkeypatch):
 
 
 def test_nvenc_probe_never_waits_for_a_slot(monkeypatch):
-    import ffmpeg_utils
+    import peakclips.video.ffmpeg as ffmpeg_utils
     seen = {}
 
     def fake_run(cmd, **kwargs):

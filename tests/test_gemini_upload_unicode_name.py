@@ -12,7 +12,7 @@ import io
 import httpx
 import pytest
 
-import gemini_worker
+import peakclips.ai.gemini as gemini_worker
 
 
 def _prepared_headers(file_arg, mime_type=None):
@@ -77,7 +77,7 @@ def test_every_whole_file_upload_goes_through_the_helper():
     import re
     root = pathlib.Path(__file__).resolve().parent.parent
     offenders = []
-    for name in ("main.py", "editor.py", "screencast_layout.py", "thumbnail.py"):
+    for name in ("main.py", "peakclips/video/editor.py", "peakclips/video/screencast_layout.py", "peakclips/video/thumbnail.py"):
         src = (root / name).read_text()
         if re.search(r"\.files\.upload\(", src):
             offenders.append(name)

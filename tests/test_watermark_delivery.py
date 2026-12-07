@@ -18,7 +18,7 @@ import os
 
 import pytest
 
-import watermarked
+import peakclips.video.watermarked as watermarked
 
 
 class TestNames:

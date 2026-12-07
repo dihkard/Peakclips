@@ -7,8 +7,8 @@ detail pass only ever reads the transcript.
 """
 import pytest
 
-import gemini_worker
-import hook_grounding as hg
+import peakclips.ai.gemini as gemini_worker
+import peakclips.video.hook_grounding as hg
 
 
 SCREEN = [{"start": 0, "end": 30, "layout": "screencast"}]

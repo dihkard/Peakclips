@@ -13,7 +13,7 @@ import subprocess
 import threading
 from typing import Any, Dict, List, Optional, Tuple
 
-import ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
+import peakclips.video.ffmpeg as ffmpeg_utils  # noqa: F401 - ensures ffmpeg/ffprobe on PATH
 
 _SAFE_KEY_RE = re.compile(r"[^a-zA-Z0-9_-]+")
 

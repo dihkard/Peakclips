@@ -350,7 +350,7 @@ class Busy:
     """Holds the queue watch's lock like the other container would."""
 
     def __init__(self, d):
-        import fcntl
+        fcntl = pytest.importorskip("fcntl")
         self.fh = open(os.path.join(d, qw.LOCK_FILE), "a")
         fcntl.flock(self.fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
 

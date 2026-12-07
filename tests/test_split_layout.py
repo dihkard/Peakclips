@@ -1,5 +1,5 @@
-import split_layout
-from split_layout import (
+import peakclips.video.split_layout as split_layout
+from peakclips.video.split_layout import (
     analyze_scene,
     split_filtergraph,
     split_geometry,

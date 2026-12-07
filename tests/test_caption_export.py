@@ -6,7 +6,7 @@ applied at `_collect_word_blocks` shifts both.
 """
 import pytest
 
-subtitles = pytest.importorskip("subtitles")
+subtitles = pytest.importorskip("peakclips.video.subtitles")
 
 
 def _transcript():

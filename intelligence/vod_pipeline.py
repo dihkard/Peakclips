@@ -13,7 +13,7 @@ import os
 import tempfile
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
-import peakclips_db
+import peakclips.core.db as peakclips_db
 from intelligence.chat_signals import (
     analyze_vod_chat,
     fetch_vod_chat_with_ytdlp,

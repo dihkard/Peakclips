@@ -15,7 +15,7 @@ from . import database, storage, metering, media_redirect
 from .models import UserVideo, Subscription, Project, User, ClipExpiryWarning
 from .auth import get_current_user_required
 
-import watermarked
+import peakclips.video.watermarked as watermarked
 
 router = APIRouter()
 

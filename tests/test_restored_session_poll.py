@@ -15,6 +15,7 @@ import pytest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODULE = os.path.join(REPO, "dashboard", "src", "lib", "jobPoll.js")
+RUNNER = os.path.join(REPO, "dashboard", "src", "hooks", "useJobRunner.js")
 APP = os.path.join(REPO, "dashboard", "src", "App.jsx")
 
 
@@ -46,9 +47,10 @@ def test_transient_failures_keep_polling_until_the_ceiling():
 
 
 def test_app_ends_the_poll_and_drops_the_saved_session():
-    src = open(APP).read()
-    poll = src[src.index("const pollJob"):src.index("function App()")]
+    runner_src = open(RUNNER, encoding="utf-8").read()
+    poll = runner_src[runner_src.index("export const pollJob"):runner_src.index("export function useJobPoll")]
     assert "throw new JobPollError(res.status)" in poll
+    src = open(APP, encoding="utf-8").read()
     effect = src[src.index("pollFailureAction(e, failures)") - 400:
                  src.index("pollFailureAction(e, failures)") + 600]
     assert "failures += 1" in effect

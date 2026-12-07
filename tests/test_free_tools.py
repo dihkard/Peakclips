@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import free_tools as ft
+import peakclips.api.free_tools as ft
 
 
 class TestExtractVideoId:
@@ -298,7 +298,7 @@ class _FakeYDL:
 def fake_ydl(monkeypatch):
     import sys
     import types
-    import ssrf_guard
+    import peakclips.core.ssrf as ssrf_guard
     guarded_calls = []
 
     class _Guard:

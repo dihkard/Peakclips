@@ -16,7 +16,7 @@ import httpx
 import pytest
 
 app_module = pytest.importorskip("app")
-import recut  # noqa: E402
+import peakclips.video.recut as recut  # noqa: E402
 
 JOB_ID = "recut-endpoint-test-job"
 
@@ -341,7 +341,7 @@ class TestRerenderPersistence:
 
 class TestMcpTool:
     def test_recut_clip_is_registered(self):
-        import mcp_server
+        import peakclips.mcp.server as mcp_server
         names = [t["name"] for t in mcp_server.TOOLS]
         assert "recut_clip" in names
         assert "recut_clip" in mcp_server._TOOL_IMPLS

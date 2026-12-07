@@ -25,7 +25,7 @@ import os
 os.environ["API_ROLE"] = "front"   # before app: its lifespan and DB pool read it
 
 import app as _app  # noqa: E402
-from front_proxy import Front, serves_locally  # noqa: E402,F401
+from peakclips.api.front_proxy import Front, serves_locally  # noqa: E402,F401
 
 app = Front(_app.app, status_view=_app.front_status_view,
             status_key=_app._STATUS_VIEW_KEY)

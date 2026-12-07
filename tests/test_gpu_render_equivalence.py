@@ -12,8 +12,8 @@ import subprocess
 
 import pytest
 
-import gpu_render
-from ffmpeg_utils import nvenc_available, _NVENC_ARGS, QUALITY_FAST
+import peakclips.video.gpu_render as gpu_render
+from peakclips.video.ffmpeg import nvenc_available, _NVENC_ARGS, QUALITY_FAST
 
 pytestmark = pytest.mark.skipif(
     not (os.path.isfile(gpu_render.BIN) and nvenc_available()),
@@ -56,10 +56,10 @@ def _ssim(a, b):
 
 
 def _graphs():
-    import reframe_v2
-    import screencast_layout
-    import split_layout
-    import camera_inset
+    import peakclips.video.reframe as reframe_v2
+    import peakclips.video.screencast_layout as screencast_layout
+    import peakclips.video.split_layout as split_layout
+    import peakclips.video.camera_inset as camera_inset
     return {
         "general": reframe_v2.general_filtergraph(OW, OH, orig_w=W, orig_h=H),
         "wide": reframe_v2.general_filtergraph(
@@ -93,7 +93,7 @@ def _track_graph(tmp_path, lines, first):
 
 def test_track_matches_ffmpeg(source, tmp_path):
     import math
-    import reframe_v2
+    import peakclips.video.reframe as reframe_v2
     n = int(DUR * FPS)
     xs = [int(656 + 500 * math.sin(i / 20)) for i in range(n)]
     boxes = [(608, 1080, x, 0) for x in xs]
@@ -119,7 +119,7 @@ def test_punch_in_keeps_every_frame_and_zooms(source, tmp_path):
     each zoomed frame is that frame's box cropped and scaled."""
     import math
     import numpy as np
-    import punch_in
+    import peakclips.video.punch_in as punch_in
     n = _frames(source)
     xs = [int(656 + 300 * math.sin(i / 20)) for i in range(n)]
     boxes = punch_in.crop_boxes(xs, punch_in.zoom_curve(n, FPS, [1.0, 2.5], max_zoom=1.25),

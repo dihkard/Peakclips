@@ -105,7 +105,7 @@ class TestPrepareOnly:
     @pytest.fixture
     def prep(self, tmp_path, monkeypatch):
         monkeypatch.setattr(main.cv2, "VideoCapture", _FakeCapture)
-        import transcribe_backends
+        import peakclips.ai.transcribe as transcribe_backends
         # prepare_transcript pins the process to the GPU; undo it per test.
         monkeypatch.setattr(transcribe_backends, "_gpu_only", False)
         calls = []
@@ -115,7 +115,7 @@ class TestPrepareOnly:
             assert slot_timeout == 45.0          # never waits for a slot for ever
             return TRANSCRIPT
         monkeypatch.setattr(main, "transcribe_video", transcribe)
-        import source_cache
+        import peakclips.storage.source_cache as source_cache
         monkeypatch.setattr(source_cache, "fetch_transcript", lambda url, dur: None)
         stored = []
         monkeypatch.setattr(source_cache, "store_transcript",
@@ -135,7 +135,7 @@ class TestPrepareOnly:
         calls, stored = prep
         assert not main.prepare_transcript(SRC, str(tmp_path), "https://youtu.be/x", "cache")
         assert calls == [] and _load(tmp_path) is None
-        import source_cache
+        import peakclips.storage.source_cache as source_cache
         monkeypatch.setattr(source_cache, "fetch_transcript", lambda url, dur: TRANSCRIPT)
         assert main.prepare_transcript(SRC, str(tmp_path), "https://youtu.be/x", "cache")
         assert calls == [] and stored == [] and _load(tmp_path) == TRANSCRIPT
@@ -155,7 +155,7 @@ class TestPrepareOnly:
         assert _load(tmp_path) is None
 
     def test_it_transcribes_on_the_gpu_or_leaves_it(self, tmp_path, prep, monkeypatch):
-        import transcribe_backends as tb
+        import peakclips.ai.transcribe as tb
 
         def off_the_card(path, slot_timeout=None):
             assert tb._gpu_only                  # pinned before transcribing

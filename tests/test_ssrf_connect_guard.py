@@ -12,7 +12,7 @@ import threading
 
 import pytest
 
-import ssrf_guard
+import peakclips.core.ssrf as ssrf_guard
 
 
 def test_private_names_do_not_resolve_inside_the_guard():
@@ -62,7 +62,7 @@ def test_public_addresses_pass():
 
 
 def test_external_downloader_urls_are_checked():
-    from security_utils import UnsafeURLError
+    from peakclips.core.security import UnsafeURLError
     with pytest.raises(UnsafeURLError):
         ssrf_guard.assert_public_urls(
             {"formats": [{"url": "http://169.254.169.254/latest/meta-data"}]})

@@ -26,7 +26,7 @@ import random
 import time
 import subprocess
 
-import yt_account
+import peakclips.video.yt_account as yt_account
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal
 
@@ -187,15 +187,15 @@ def probe_url_minutes(url: str, allow_paid: bool = True) -> float:
     Raises ValueError if the duration is unknown (e.g. live streams).
     """
     # SSRF guard: reject non-http(s) / private / metadata hosts before probing.
-    from security_utils import assert_public_url
+    from peakclips.core.security import assert_public_url
     assert_public_url(url)
     # Throwaway hosts (tmpfiles.org) sign links with a short-lived stamp; take
     # the live one so the probe sees the file and not an HTML page.
-    import file_hosts
+    import peakclips.storage.file_hosts as file_hosts
     url = file_hosts.resolve(url)
     # Free and first: a search / playlist / channel page is walked entry by
     # entry by yt-dlp and never yields a duration (yt_clients.youtube_non_video_reason).
-    from yt_clients import NotASingleVideo, youtube_non_video_reason
+    from peakclips.video.yt_clients import NotASingleVideo, youtube_non_video_reason
     reason = youtube_non_video_reason(url)
     if reason:
         raise NotASingleVideo(f"This link is {reason}.")
@@ -203,7 +203,7 @@ def probe_url_minutes(url: str, allow_paid: bool = True) -> float:
     # A YouTube video probed in the last hours (the download cache keeps its
     # length): a video's length does not change, and asking again would spend
     # a request of a YouTube account for an answer we already have.
-    import source_cache
+    import peakclips.storage.source_cache as source_cache
     known = source_cache.probe_get(url)
     if known:
         if known.get("max_height"):
@@ -216,7 +216,7 @@ def probe_url_minutes(url: str, allow_paid: bool = True) -> float:
     # Same client lists as the download (yt_clients.py): the authed defaults
     # alone answer "Video unavailable" for a share of videos on every IP, and
     # each of those probes then paid the per-GB proxy for nothing.
-    from yt_clients import hd_extractor_args, fallback_extractor_args
+    from peakclips.video.yt_clients import hd_extractor_args, fallback_extractor_args
     hd_args = hd_extractor_args(bgutil_http, bgutil_script)
     # (extractor args, send the account cookies). The second attempt on each
     # route drops the cookies, exactly like the download's 'fallback-static'
@@ -289,7 +289,7 @@ _probe_pool = None
 
 def _probe_in_child(url, allow_paid):
     """Runs in a pool process: the probe and what it left in this module."""
-    from yt_clients import LiveStreamOnAir, NotASingleVideo
+    from peakclips.video.yt_clients import LiveStreamOnAir, NotASingleVideo
     out = {"minutes": None, "error": None, "single": False, "live": False}
     try:
         out["minutes"] = probe_url_minutes(url, allow_paid=allow_paid)
@@ -315,10 +315,10 @@ def _merge_child_probe(url, out):
     _paid_probe_events.extend(out.get("events") or [])
     if out.get("error") is not None:
         if out.get("live"):
-            from yt_clients import LiveStreamOnAir
+            from peakclips.video.yt_clients import LiveStreamOnAir
             raise LiveStreamOnAir(out["error"])
         if out.get("single"):
-            from yt_clients import NotASingleVideo
+            from peakclips.video.yt_clients import NotASingleVideo
             raise NotASingleVideo(out["error"])
         raise ValueError(out["error"])
     return out["minutes"]
@@ -371,7 +371,7 @@ def _keep_extraction(url, info, proxy, authed, extractor_args):
     Best effort, and never from the per-GB proxy: its exit address changes
     between requests, and media links only work from the one that asked."""
     try:
-        import source_cache
+        import peakclips.storage.source_cache as source_cache
         import yt_dlp
         if not source_cache.info_enabled() or not is_youtube_url(url):
             return
@@ -482,7 +482,7 @@ def _probe_with_proxies(url, proxies, strategies, static_errors, paid, ck_path):
             if proxy:
                 opts["proxy"] = proxy
             try:
-                import ssrf_guard
+                import peakclips.core.ssrf as ssrf_guard
                 # With the cookies: one of the account's slots, spaced from
                 # the previous request (yt_account), like the download.
                 with (session.request() if authed else contextlib.nullcontext()):
@@ -490,7 +490,7 @@ def _probe_with_proxies(url, proxies, strategies, static_errors, paid, ck_path):
                         info = ydl.extract_info(url, download=False)
                 if authed:
                     session.ok()
-                from yt_clients import LiveStreamOnAir, live_not_ready
+                from peakclips.video.yt_clients import LiveStreamOnAir, live_not_ready
                 if live_not_ready(info):
                     # Same answer on every route: stop here, bill nothing.
                     raise LiveStreamOnAir()
@@ -513,7 +513,7 @@ def _probe_with_proxies(url, proxies, strategies, static_errors, paid, ck_path):
                     # container header over HTTP instead.
                     break
             except Exception as e:
-                from yt_clients import LiveStreamOnAir
+                from peakclips.video.yt_clients import LiveStreamOnAir
                 if isinstance(e, LiveStreamOnAir):
                     raise
                 last_err = e

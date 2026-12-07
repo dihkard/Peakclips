@@ -17,11 +17,11 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import peakclips_api
-import peakclips_db
-import social_accounts
-import social_publisher
-import viral_copy
+import peakclips.api.studio_router as peakclips_api
+import peakclips.core.db as peakclips_db
+import peakclips.publishing.accounts as social_accounts
+import peakclips.publishing.publisher as social_publisher
+import peakclips.ai.viral_copy as viral_copy
 
 
 @pytest.fixture()

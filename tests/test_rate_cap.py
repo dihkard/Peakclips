@@ -4,8 +4,8 @@ from fractions import Fraction
 
 import pytest
 
-import ffmpeg_utils
-import remote_worker
+import peakclips.video.ffmpeg as ffmpeg_utils
+import peakclips.workers.remote_worker as remote_worker
 
 
 @pytest.fixture(autouse=True)

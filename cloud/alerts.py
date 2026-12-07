@@ -217,6 +217,37 @@ def digest_key(subject: str) -> str:
     return line.strip()[:80] or "?"
 
 
+def _locked_open_lock(fh):
+    try:
+        import fcntl
+
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        return ("fcntl", fcntl)
+    except ImportError:
+        try:
+            import msvcrt
+
+            fh.seek(0)
+            msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+            return ("msvcrt", msvcrt)
+        except OSError:
+            return None
+
+
+def _locked_open_unlock(fh, lock_state):
+    if not lock_state:
+        return
+    kind, mod = lock_state
+    try:
+        if kind == "fcntl":
+            mod.flock(fh, mod.LOCK_UN)
+        elif kind == "msvcrt":
+            fh.seek(0)
+            mod.locking(fh.fileno(), mod.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
 def hold(subject: str):
     """Keep an alert for the daily digest instead of sending it now."""
     entry = {"t": time.time(), "k": digest_key(subject)}
@@ -231,11 +262,14 @@ def hold(subject: str):
         _held_mem.append(entry)
         return
     try:
-        import fcntl
         with open(path, "a") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
-            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
-    except OSError as e:
+            lock_state = _locked_open_lock(fh)
+            try:
+                fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                fh.flush()
+            finally:
+                _locked_open_unlock(fh, lock_state)
+    except (ImportError, OSError) as e:
         print(f"⚠️  Held alert not written ({e}); kept in memory")
         _held_mem.append(entry)
 
@@ -249,21 +283,25 @@ def take_held(until: float):
     if not path or not os.path.exists(path):
         return taken
     try:
-        import fcntl
         with open(path, "r+") as fh:
-            fcntl.flock(fh, fcntl.LOCK_EX)
-            keep = []
-            for line in fh:
-                try:
-                    e = json.loads(line)
-                except ValueError:
-                    continue
-                (taken if float(e.get("t") or 0) <= until else keep).append(e)
-            fh.seek(0)
-            fh.truncate()
-            for e in keep:
-                fh.write(json.dumps(e, ensure_ascii=False) + "\n")
-    except OSError as e:
+            lock_state = _locked_open_lock(fh)
+            try:
+                fh.seek(0)
+                keep = []
+                for line in fh:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    (taken if float(e.get("t") or 0) <= until else keep).append(e)
+                fh.seek(0)
+                fh.truncate()
+                for e in keep:
+                    fh.write(json.dumps(e, ensure_ascii=False) + "\n")
+                fh.flush()
+            finally:
+                _locked_open_unlock(fh, lock_state)
+    except (ImportError, OSError) as e:
         print(f"⚠️  Held alerts not read ({e})")
     return taken
 

@@ -25,8 +25,8 @@ from collections import deque
 
 import requests
 
-import remote_worker
-import yt_account
+import peakclips.workers.remote_worker as remote_worker
+import peakclips.video.yt_account as yt_account
 
 API = os.environ.get("WORKER_API_URL", "").rstrip("/")
 TOKEN = os.environ.get("WORKER_TOKEN", "").strip()

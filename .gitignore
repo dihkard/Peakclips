@@ -37,6 +37,7 @@ output/
 .agents/
 .agent/
 .claude/
+.codegraph/
 .hallmark/
 .taste-skill/
 AGENTS.md
@@ -56,8 +57,9 @@ osrender/target/
 
 # Local verification & runtime state
 peakclips.db*
-peakclips.db*
 output/
 .instance
 live/live_*/
+render-service/dist/
+dashboard/dist/
 !dashboard/public/demo/*.mp4

@@ -9,12 +9,13 @@ one of the GPU slots.
 import asyncio
 import json
 import os
+import sys
 import time
 import uuid
 
 import pytest
 
-import remote_worker as rw
+import peakclips.workers.remote_worker as rw
 
 
 # --- what crosses the wire --------------------------------------------------
@@ -181,7 +182,12 @@ def test_upload_refuses_protected_names_and_escapes(tmp_path):
         with pytest.raises(rw.UploadError) as e:
             rw.open_upload(d, name, 0, 100)
         assert e.value.status == 400
-    os.symlink(str(tmp_path / "elsewhere.mp4"), os.path.join(d, "link.mp4"))
+    try:
+        os.symlink(str(tmp_path / "elsewhere.mp4"), os.path.join(d, "link.mp4"))
+    except OSError as exc:
+        if sys.platform == "win32" and getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     with pytest.raises(rw.UploadError):
         rw.open_upload(d, "link.mp4", 0, 100)            # a link out of the job dir
     _put(d, "big.mp4", 0, b"x" * 100, limit=100)
@@ -933,7 +939,12 @@ def test_the_prepared_transcript_is_announced_and_read_as_data(tmp_path, monkeyp
     assert rw.transcript_path(d) is None and rw.read_transcript(d) is None
     monkeypatch.undo()
     os.remove(path)
-    os.symlink(src, path)
+    try:
+        os.symlink(src, path)
+    except OSError as exc:
+        if sys.platform == "win32" and getattr(exc, "winerror", None) == 1314:
+            pytest.skip("Windows symlink privilege unavailable")
+        raise
     assert rw.transcript_path(d) is None                          # never through a link
     rw.drop_transcript(d)
     rw.drop_transcript(d)                                         # twice is fine
@@ -1259,7 +1270,7 @@ def test_links_that_keep_failing_pause_the_asking(links):
 
 
 def test_no_link_is_asked_for_while_every_account_rests(links, monkeypatch):
-    import yt_account
+    import peakclips.video.yt_account as yt_account
     worker = links
     monkeypatch.setenv("YOUTUBE_COOKIES", "one")
     monkeypatch.setenv("YOUTUBE_COOKIES_2", "two")

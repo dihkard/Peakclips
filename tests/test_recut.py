@@ -9,7 +9,7 @@ import os
 
 import pytest
 
-import recut
+import peakclips.video.recut as recut
 
 
 def _seg(start, end):

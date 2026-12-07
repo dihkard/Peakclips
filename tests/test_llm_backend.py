@@ -10,8 +10,8 @@ import json
 import httpx
 import pytest
 
-import gemini_worker
-import llm_backend
+import peakclips.ai.gemini as gemini_worker
+import peakclips.ai.llm_backend as llm_backend
 
 
 @pytest.fixture

@@ -1,3 +1,5 @@
+import path from "path";
+import { fileURLToPath } from "url";
 import express from "express";
 import { v4 as uuidv4 } from "uuid";
 import { z } from "zod";
@@ -23,9 +25,12 @@ export const renderJobs = new Map<string, RenderJob>();
 
 // --- Request validation schema ---
 
-const renderRequestSchema = z.object({
+export const renderRequestSchema = z.object({
   // Becomes a directory under OUTPUT_DIR: an id, never a path.
-  jobId: z.string().regex(/^[A-Za-z0-9-]{1,64}$/),
+  jobId: z
+    .string()
+    .regex(/^[A-Za-z0-9_-]{1,64}$/)
+    .refine((v) => !v.includes(".."), "jobId must not contain '..'"),
   clipIndex: z.number().int().min(0),
   props: z.object({
     videoUrl: z.string(),
@@ -49,6 +54,53 @@ const OUTPUT_DIR = process.env.OUTPUT_DIR || "/output";
 
 // Serve video files from the shared output volume so Remotion can access them via HTTP
 app.use("/output", express.static(OUTPUT_DIR));
+
+export function resolveRenderVideoUrl(rawUrl: string, port: number): string {
+  const cleanRaw = String(rawUrl || "").trim();
+  if (!cleanRaw) {
+    throw new Error("videoUrl is required");
+  }
+  let stripped = cleanRaw.split("#", 1)[0].split("?", 1)[0];
+  if (stripped.includes("\\") || /%2e/i.test(stripped)) {
+    throw new Error("Invalid path characters in videoUrl");
+  }
+  // Handle both relative /videos/<jobId>/<file> and full URLs ending in /videos/<jobId>/<file>
+  let parsedPathname = stripped;
+  if (/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(stripped)) {
+    const parsed = new URL(stripped);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+      throw new Error(`Unsupported videoUrl protocol: ${parsed.protocol}`);
+    }
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "169.254.169.254" ||
+      host === "metadata.google.internal" ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host)
+    ) {
+      throw new Error(`Blocked host in videoUrl: ${host}`);
+    }
+    parsedPathname = parsed.pathname;
+  } else if (!stripped.startsWith("/")) {
+    throw new Error("Relative videoUrl must start with /videos/");
+  }
+
+  const videoPathMatch = parsedPathname.match(/^\/videos\/([^/]+)\/([^/]+)$/);
+  if (parsedPathname.includes("..")) {
+    throw new Error("Path traversal not permitted in videoUrl");
+  }
+  if (parsedPathname.startsWith("/videos/") && !videoPathMatch) {
+    throw new Error("Malformed /videos/ path in videoUrl");
+  }
+  if (videoPathMatch) {
+    const [, jid, fileName] = videoPathMatch;
+    if (!/^[A-Za-z0-9_-]{1,64}$/.test(jid) || !fileName || fileName === "." || fileName === "..") {
+      throw new Error("Invalid /videos/ segment");
+    }
+    return `http://localhost:${port}/output/${jid}/${fileName}`;
+  }
+
+  return cleanRaw;
+}
 
 // Health check
 app.get("/health", (_req, res) => {
@@ -84,13 +136,17 @@ app.post("/render", (req, res) => {
     `[render] Queued render ${renderId} for job=${jobId} clip=${clipIndex}`
   );
 
-  // Resolve video URL: convert frontend/backend URLs to renderer's own static server
-  // The renderer serves /output/* from the shared Docker volume
-  let resolvedVideoUrl = props.videoUrl;
-  const videoPathMatch = props.videoUrl.match(/\/videos\/([^/]+)\/(.+)$/);
-  if (videoPathMatch) {
-    resolvedVideoUrl = `http://localhost:${PORT}/output/${videoPathMatch[1]}/${videoPathMatch[2]}`;
-    console.log(`[render] Resolved video URL: ${props.videoUrl} -> ${resolvedVideoUrl}`);
+  let resolvedVideoUrl: string;
+  try {
+    resolvedVideoUrl = resolveRenderVideoUrl(props.videoUrl, PORT);
+    if (resolvedVideoUrl !== props.videoUrl) {
+      console.log(`[render] Resolved video URL: ${props.videoUrl} -> ${resolvedVideoUrl}`);
+    }
+  } catch (err) {
+    res.status(400).json({
+      error: err instanceof Error ? err.message : "Invalid videoUrl",
+    });
+    return;
   }
 
   // Fire and forget - render runs in background
@@ -161,7 +217,13 @@ async function main() {
   });
 }
 
-main().catch((err) => {
-  console.error("[render-service] Fatal error during startup:", err);
-  process.exit(1);
-});
+const isDirectRun =
+  Boolean(process.argv[1]) &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isDirectRun) {
+  main().catch((err) => {
+    console.error("[render-service] Fatal error during startup:", err);
+    process.exit(1);
+  });
+}

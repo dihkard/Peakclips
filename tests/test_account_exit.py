@@ -16,7 +16,7 @@ import types
 
 import pytest
 
-import yt_account
+import peakclips.video.yt_account as yt_account
 
 NETSCAPE = "# Netscape HTTP Cookie File\n.youtube.com\tTRUE\t/\tTRUE\t0\tSID\tx\n"
 URL = "https://www.youtube.com/watch?v=tJbzMqJGH4k"
@@ -25,7 +25,7 @@ STATICS = ["http://s1", "http://s2", "http://s3"]
 
 @pytest.fixture(autouse=True)
 def env(tmp_path, monkeypatch):
-    import security_utils
+    import peakclips.core.security as security_utils
     monkeypatch.setattr(security_utils, "assert_public_url", lambda u: u)
     monkeypatch.setenv("YT_ACCOUNT_STATE_DIR", str(tmp_path))
     monkeypatch.setattr(yt_account, "MIN_INTERVAL", 0.0)

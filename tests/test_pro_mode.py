@@ -10,7 +10,7 @@ import re
 import pytest
 
 np = pytest.importorskip("numpy")
-import pro_mode  # noqa: E402
+import peakclips.video.pro_mode as pro_mode  # noqa: E402
 
 FPS = 30.0
 
