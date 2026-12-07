@@ -1,163 +1,201 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/banner-dark.svg">
+  <img alt="Peakclips. Long streams in. Short clips out." src=".github/assets/banner-light.svg" width="100%">
+</picture>
+
 <p align="center">
-  <img src="./assets/peakclips-readme-banner.svg" alt="Peakclips — Context-Intelligent AI Clip Studio" width="100%" />
+  Peakclips finds the best moments in a long stream, podcast or VOD and turns them into finished vertical, square and wide clips, right on your own machine.
 </p>
 
 <p align="center">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-c98a3b.svg?style=flat-square" alt="License: MIT" /></a>
-  <a href="requirements.txt"><img src="https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python 3.11" /></a>
-  <a href="dashboard/package.json"><img src="https://img.shields.io/badge/React-18-20232A?style=flat-square&logo=react&logoColor=61DAFB" alt="React 18" /></a>
-  <a href="app.py"><img src="https://img.shields.io/badge/FastAPI-Backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI" /></a>
-  <a href="https://dihkard.github.io"><img src="https://img.shields.io/badge/Author-Jozai%20(%40dihkard)-18181c?style=flat-square" alt="Engineered by Jozai (@dihkard)" /></a>
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-d9963f?style=flat-square&labelColor=111113"></a>
+  <img alt="Python 3.11" src="https://img.shields.io/badge/python-3.11-d9963f?style=flat-square&logo=python&logoColor=f4f1ea&labelColor=111113">
+  <img alt="Runs with Docker Compose" src="https://img.shields.io/badge/docker-compose-d9963f?style=flat-square&logo=docker&logoColor=f4f1ea&labelColor=111113">
+  <img alt="MCP server with 8 tools" src="https://img.shields.io/badge/MCP-8_tools-d9963f?style=flat-square&labelColor=111113">
 </p>
 
----
+<p align="center">
+  <a href="#quick-start"><b>Quick start</b></a> &nbsp;·&nbsp;
+  <a href="#how-it-works">How it works</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#agents-and-the-cli">Agents &amp; CLI</a>
+</p>
 
-## Overview
+<br>
 
-**Peakclips** is a local-first, context-intelligent AI clip studio engineered by **[Jozai (@dihkard)](https://github.com/dihkard)** ([Portfolio](https://dihkard.github.io)) to turn long live streams, podcasts, and VODs into finished **9:16**, **1:1**, and **16:9** highlights — **no watermark, no subscription lock-in**.
+<img alt="The Peakclips clip editor: the full source video and transcript on the left, the finished 9:16 clip with captions in the middle, and the segment list on the right." src=".github/assets/showcase-editor.png" width="100%">
 
-Unlike naive silence splitters, Peakclips aligns three signal layers before cutting:
-1. **Voice & Audio Energy Peaks** (`intelligence/signals.py`)
-2. **Twitch & Kick Chat Velocity Explosions** (`intelligence/chat_signals.py`)
-3. **Narrative Setup & Punchline Stitching** (`intelligence/context_engine.py`, `ai_router.py`)
+## Why Peakclips
 
----
+Cutting on volume or silence alone tends to split a punchline from its setup. Peakclips reads several signals at once and keeps the lead-in together with the payoff.
 
-## Visual Showcase
+It also runs on your own hardware. There is no watermark, and you choose the AI: a local model through Ollama, or your own keys for a hosted one.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset=".github/assets/how-it-works-dark.svg">
+  <img alt="Four steps. Listen: reads audio energy, chat spikes and on-screen motion. Choose: scores each moment and keeps the setup with the payoff. Frame: tracks faces and reframes to 9:16, 1:1 or 16:9. Finish: adds word-timed captions and titles, then posts." src=".github/assets/how-it-works-light.svg" width="100%">
+</picture>
+
+<img alt="A 16:9 source frame of a creator talking to camera, and the 9:16 clip Peakclips cut from it with the face tracked and centered." src=".github/assets/reframe.png" width="100%">
+
+## Features
 
 <table>
   <tr>
-    <td width="50%">
-      <img src="dashboard/public/screens/ribbon-1.webp" alt="Peakclips creator clip selection & tracking" width="100%" />
-      <p align="center"><sub>Creator 9:16 / 1:1 / 16:9 highlight tracking & scoring</sub></p>
+    <td width="50%" valign="top">
+      <b>Moment detection</b><br>
+      Audio peaks, speech bursts, motion and Twitch or Kick chat velocity, scored together.
     </td>
-    <td width="50%">
-      <img src="dashboard/public/screens/app-editor.webp" alt="Peakclips Studio timeline and split monitor editor" width="100%" />
-      <p align="center"><sub>Peakclips Studio dual monitor & transcript word-cut editor</sub></p>
+    <td width="50%" valign="top">
+      <b>Reframing that follows the speaker</b><br>
+      MediaPipe and YOLOv8 keep faces in frame and stack two speakers for podcasts.
     </td>
   </tr>
   <tr>
-    <td width="50%">
-      <img src="dashboard/public/screens/app-clipcard.webp" alt="Peakclips ranked clip card and social metadata" width="100%" />
-      <p align="center"><sub>Ranked highlight card with viral score & titles</sub></p>
+    <td valign="top">
+      <b>Captions</b><br>
+      Word-level timing from faster-whisper and 18 caption styles to start from.
     </td>
-    <td width="50%">
-      <img src="dashboard/public/screens/connect-an-agent.webp" alt="Peakclips Model Context Protocol integration" width="100%" />
-      <p align="center"><sub>Built-in MCP server for Claude, ChatGPT & Cursor agents</sub></p>
+    <td valign="top">
+      <b>A real editor</b><br>
+      Source and program monitors, cuts from the transcript, re-render in one click.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Bring your own AI</b><br>
+      Ollama or LM Studio locally, or Gemini, Groq, OpenRouter, OpenAI and Claude with your keys.
+    </td>
+    <td valign="top">
+      <b>Publishing</b><br>
+      Titles, captions and hashtags, then post through Postiz, direct OAuth, Bluesky, Discord, Telegram or a webhook.
+    </td>
+  </tr>
+  <tr>
+    <td valign="top">
+      <b>Live mode</b><br>
+      Watches Twitch, Kick, YouTube Live or an OBS feed and clips peaks while the stream is still running.
+    </td>
+    <td valign="top">
+      <b>Agents and automation</b><br>
+      An MCP server, a terminal CLI and signed webhooks for n8n or your own pipeline.
     </td>
   </tr>
 </table>
 
----
+<img alt="Five 9:16 frames of the same podcast clip, each with a different caption style: Default, Hormozi, Lime box, One word and Pill." src=".github/assets/captions.png" width="100%">
 
-## Key Capabilities
+<img alt="Two Peakclips screens: the subtitle editor with its style presets, and a ranked clip card with a viral score, platform titles and one-click actions." src=".github/assets/showcase-details.png" width="100%">
 
-- **Interactive Landing & 3D Video Ribbon (`Three.js` + `React`)**: Hardware-accelerated WebGL ribbon hero transitioning into a responsive creator showcase grid, paired with an interactive `9:16 | 1:1 | 16:9` signal workbench and weekly publishing queue.
-- **Multimodal Signal Fusion (`intelligence/`)**: Fuses acoustic bursts, live stream chat spikes, and topic boundaries to prevent abrupt mid-sentence cuts.
-- **Face-Tracked Reframing (`YOLOv8` + `MediaPipe`)**: Smoothly tracks active speakers, stacks dual speakers for podcasts, and anchors word-synced ASS subtitles along clean visual seams.
-- **Multi-Provider AI Routing (`peakclips/ai/router.py`)**: Run locally with **Ollama** and `faster-whisper`, or route requests across **Gemini**, **OpenRouter**, **Groq**, **OpenAI**, and **Anthropic Claude** backed by SQLite configuration (`output/peakclips.db`).
-- **Peakclips Studio (`#app`) & Publishing**: Source/program monitors, segment recutting, thumbnail generation, voice dubbing, and scheduled exports.
-- **Auto Publish & Social Distribution (`peakclips/publishing/`)**: Generate 3-second opening hooks, YouTube Shorts titles and tags, platform captions, and hashtags, then publish immediately or stagger posts via smart queues across **Postiz** (`gitroomhq/postiz-app` Public API v1 / optional Docker sidecar), **Direct OAuth2** (YouTube, TikTok, Instagram, Threads, X, LinkedIn), and **Instant Channels** (Bluesky ATProto, Discord Webhooks, Telegram Bots, HMAC Webhooks).
-- **Headless CLI (`cli/`) & MCP (`peakclips/mcp/server.py`, `mcp_stdio.py`)**: Run batch jobs from the terminal or connect coding agents over HTTP or stdio MCP.
+## Quick start
 
----
-
-## Architecture
-
-```text
-Peakclips/
-├── app.py                   # FastAPI backend, job queue, worker scheduler & HTTP entrypoints
-├── main.py                  # Video clipping & render pipeline entrypoint
-├── serve.py                 # Uvicorn server launcher
-├── worker.py                # Remote render worker daemon
-├── front.py                 # Lightweight front-door proxy entrypoint
-├── mcp_stdio.py             # Stdio transport entrypoint for MCP clients
-├── quality_probe.py         # Standalone quality inspection script
-├── peakclips/
-│   ├── core/                # Paths, SQLite persistence, SSRF/URL guards, media tokens & logging
-│   ├── storage/             # Source cache, S3 archival, restoring static handler & file hosts
-│   ├── ai/                  # Provider router, Gemini, OpenRouter/local LLM, Whisper & viral copy
-│   ├── video/               # MediaPipe/YOLO reframing, ASS captions, thumbnails, hooks & recutting
-│   ├── publishing/          # Postiz v1 client, OAuth2 PKCE, direct APIs & scheduled delivery loop
-│   ├── api/                 # Studio router split by auth, profiles, AI config, live capture & publish
-│   ├── workers/             # Remote worker protocol & post-render auto-publish delivery helpers
-│   └── mcp/                 # Model Context Protocol HTTP handlers & UI metadata
-├── intelligence/            # Audio z-score, Twitch/Kick chat velocity & narrative context engine
-├── live/                    # Live stream monitor, recorder & rolling clip detector
-├── cloud/                   # Optional SaaS billing, tenant ledger, log archive & alerting
-├── dashboard/               # React 18 + Vite + Tailwind + Three.js landing & Studio workspace
-├── remotion/                # Shared Remotion compositions, styles & fonts
-├── render-service/          # Express + Remotion server-side render worker
-├── cli/                     # Headless Python CLI
-└── tests/                   # Automated pytest test suite
-```
-
----
-
-## Docker (Self-Hosted)
+You need Docker with Compose.
 
 ```bash
 git clone https://github.com/dihkard/Peakclips.git
 cd Peakclips
-cp .env.example .env   # optional — keys can also be saved directly in Settings UI
+cp .env.example .env   # optional, keys can also be added in Settings
 docker compose up -d
 ```
 
-Open `http://localhost:5175/` for the web UI (`http://localhost:8000` for the FastAPI backend).
+Open **http://localhost:5175**. The API runs on port 8000.
 
-### Optional Postiz Self-Hosted Social Bridge
+> [!TIP]
+> No paid keys needed to start. Transcription runs locally with faster-whisper, and Ollama can handle the language model.
 
-To launch the optional self-hosted [Postiz](https://github.com/gitroomhq/postiz-app) social publishing stack alongside Peakclips:
+<details>
+<summary><b>Run without Docker</b></summary>
+<br>
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d
-```
-
-Open Postiz on `http://localhost:4007`, copy your Public API Key from **Settings -> Public API**, and paste it inside Peakclips under **Auto Publish -> Connections & Guides**. Zero extra containers are required if using Peakclips' built-in Bluesky, Discord, Telegram, Webhook, Direct OAuth2, or Upload-Post connectors.
-
-> **Persistence & Windows Docker Notes:**
-> - API keys configured in **Settings -> AI Hub** (or Quick Setup / Social Integrations) are saved directly to `./output/peakclips.db` inside the mounted volume, persisting across browser reloads and container restarts.
-> - If `git clone` encounters transient Windows TLS errors on slow networks, increase the HTTP buffer or do a shallow clone:
->   `git config --global http.postBuffer 524288000` then `git clone --depth 1 https://github.com/dihkard/Peakclips.git`.
-
----
-
-## Quick Start (Local Development)
-
-### Prerequisites
-- **Python 3.11+** with `ffmpeg` installed on `PATH`
-- **Node.js 18+** (`npm`)
-
-### 1. Backend (FastAPI)
+Needs Python 3.11+, Node.js 18+ and `ffmpeg` on your `PATH`.
 
 ```bash
+# backend
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# Linux/macOS: source .venv/bin/activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
 uvicorn app:app --host 127.0.0.1 --port 8000
-```
 
-### 2. Frontend (React + Vite)
-
-```bash
+# frontend, in a second terminal
 cd dashboard
 npm install
 npm run dev -- --port 5173
 ```
 
-Open `http://localhost:5173/` to explore the landing page and launch **Peakclips Studio** (`/#app`).
+Open http://localhost:5173 and launch the studio from `/#app`.
 
-### 3. Verification
+Run the checks with `pytest tests/ -q` and `cd dashboard && npm run lint && npm run build`.
+
+</details>
+
+<details>
+<summary><b>Optional: self-hosted Postiz for publishing</b></summary>
+<br>
 
 ```bash
-pytest tests/ -q
-cd dashboard && npm run lint && npm run build
+docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d
 ```
 
----
+Open Postiz on http://localhost:4007, copy the key from **Settings → Public API**, and paste it into Peakclips under **Auto Publish → Connections & Guides**. You can skip this if you only use the built-in Bluesky, Discord, Telegram, webhook, direct OAuth or Upload-Post connectors.
+
+</details>
+
+## Agents and the CLI
+
+Peakclips includes an MCP server, so Claude, Cursor or any MCP client can run it for you. Its 8 tools cover the whole loop: process or upload a video, check a job, list clips, add subtitles, recut, publish and read your quota. It speaks HTTP at `/mcp` and stdio:
+
+```bash
+claude mcp add peakclips -- python mcp_stdio.py
+```
+
+Prefer the terminal? The CLI talks to the same API and has no third-party dependencies.
+
+```bash
+pip install -e ./cli
+peakclips process "https://youtube.com/watch?v=..." --wait
+peakclips clips <job_id>
+```
+
+Ready-made n8n workflows live in [`examples/n8n`](examples/n8n).
+
+## Built with
+
+FastAPI · SQLite · React · Vite · Tailwind · Three.js · Remotion · MediaPipe · YOLOv8 · faster-whisper · FFmpeg with NVENC
+
+<details>
+<summary><b>Project layout</b></summary>
+<br>
+
+```text
+app.py                 FastAPI backend, job queue and API
+main.py                the clipping pipeline, from download to export
+peakclips/ai/          model router, transcription and AI copy
+peakclips/video/       reframing, layouts, captions and hooks
+peakclips/publishing/  Postiz, OAuth and direct publishing
+peakclips/mcp/         MCP server for agents
+intelligence/          audio, chat and context signals
+live/                  live stream monitor and clipper
+dashboard/             landing page and studio UI
+remotion/              shared video compositions
+render-service/        Remotion render worker
+cli/                   headless command line
+tests/                 pytest suite
+```
+
+</details>
+
+## Status
+
+Peakclips is in active development by one person, so expect things to change between versions.
 
 ## License
 
-**Peakclips** is open-source software released under the **[MIT License](LICENSE)** — `Copyright (c) 2026 Jozai (https://github.com/dihkard)`.
-See [NOTICE](NOTICE) for repository licensing notes.
+MIT. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+<br>
+
+<p align="center">
+  <sub>Made by <a href="https://github.com/dihkard">Jozai</a> &nbsp;·&nbsp; <a href="https://jozai.xo.je">jozai.xo.je</a></sub>
+</p>
