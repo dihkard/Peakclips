@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>Peakclips Studio Badge</title>
+  <defs>
+    <linearGradient id="pk-tile-bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E1E22"/>
+      <stop offset="100%" stop-color="#0B0B0D"/>
+    </linearGradient>
+    <linearGradient id="pk-brass-tile" x1="120" y1="112" x2="230" y2="210" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F5CA80"/>
+      <stop offset="55%" stop-color="#D9963F"/>
+      <stop offset="100%" stop-color="#A8661C"/>
+    </linearGradient>
+  </defs>
+  <path d="M 60 4 L 196 4 A 56 56 0 0 1 252 60 L 252 196 A 56 56 0 0 1 196 252 L 60 252 A 56 56 0 0 1 4 196 L 4 60 A 56 56 0 0 1 60 4 Z" fill="url(#pk-tile-bg)"/>
+  <path fill="#D9963F" fill-opacity="0.24" fill-rule="evenodd" d="M 60 4 L 196 4 A 56 56 0 0 1 252 60 L 252 196 A 56 56 0 0 1 196 252 L 60 252 A 56 56 0 0 1 4 196 L 4 60 A 56 56 0 0 1 60 4 Z M 60 9 A 51 51 0 0 0 9 60 L 9 196 A 51 51 0 0 0 60 247 L 196 247 A 51 51 0 0 0 247 196 L 247 60 A 51 51 0 0 0 196 9 Z"/>
+  <g transform="translate(41 44) scale(0.68)">
+    <path fill="#F4F1EA" d="M 27.0 202.6 L 121.0 39.8 C 123.1 36.1 128.0 36.1 130.1 39.8 L 158.6 89.2 L 93.1 202.6 C 91.7 205.1 89.0 206.6 86.0 206.6 L 30.2 206.6 C 27.0 206.6 25.3 204.2 27.0 202.6 Z"/>
+    <path fill="url(#pk-brass-tile)" d="M 122.0 202.6 L 171.6 116.7 C 173.7 113.0 178.5 113.0 180.6 116.7 L 229.0 200.6 C 230.9 203.8 228.6 206.6 224.8 206.6 L 125.2 206.6 C 122.0 206.6 120.3 204.2 122.0 202.6 Z"/>
+  </g>
+</svg>
