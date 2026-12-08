@@ -28,14 +28,17 @@ from peakclips.publishing.oauth import (
     _oauth_app_key_for_platform,
     _pkce_pair,
     complete_direct_oauth,
+    get_upload_post_connect_url,
     start_direct_oauth,
     sync_upload_post_connections,
+    test_upload_post_connection,
 )
 from peakclips.publishing.postiz import (
     PostizAPIError,
     PostizClient,
     build_postiz_settings,
     sync_postiz_connections,
+    validate_postiz_oauth_url,
 )
 
 __all__ = [
@@ -52,6 +55,7 @@ __all__ = [
     "connect_instant_channel",
     "get_connection_guides",
     "get_publish_config",
+    "get_upload_post_connect_url",
     "normalize_platform_id",
     "normalize_postiz_base_url",
     "publish_direct_to_connection",
@@ -59,4 +63,6 @@ __all__ = [
     "start_direct_oauth",
     "sync_postiz_connections",
     "sync_upload_post_connections",
+    "test_upload_post_connection",
+    "validate_postiz_oauth_url",
 ]

@@ -342,6 +342,67 @@ TOOLS = [
             "required": ["job_id", "clip_index", "platforms"],
         },
     },
+    {
+        "name": "list_social_accounts",
+        "title": "List connected social channels",
+        "description": (
+            "List all social accounts linked in Auto-Publish across Upload-Post, "
+            "Postiz, Direct OAuth2 (YouTube, TikTok, Instagram, Threads, X, LinkedIn), "
+            "and Instant Direct Channels (Bluesky, Discord, Telegram, Webhook)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "engine": {"type": "string", "description": "Optional engine filter (postiz, direct, upload_post, instant)."},
+                "platform": {"type": "string", "description": "Optional platform filter."},
+            },
+        },
+    },
+    {
+        "name": "get_publish_setup",
+        "title": "Inspect Auto-Publish setup, redirect URIs, and HTTPS tunnel status",
+        "description": (
+            "Return active Auto-Publish configuration, exact OAuth Redirect URIs, "
+            "HTTPS Quick Tunnel status, Upload-Post / Postiz configuration flags, and setup guides."
+        ),
+        "inputSchema": {"type": "object", "properties": {}},
+    },
+    {
+        "name": "queue_publish",
+        "title": "Publish or schedule a clip via unified Auto-Publish",
+        "description": (
+            "Queue, schedule, draft, or immediately publish a rendered clip through "
+            "Peakclips Auto-Publish across any connected channel (Postiz, Direct OAuth2, "
+            "Upload-Post, Bluesky, Discord, Telegram, or Webhook)."
+        ),
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "job_id": {"type": "string"},
+                "clip_filename": {"type": "string"},
+                "connection_ids": {"type": "array", "items": {"type": "string"}},
+                "platforms": {"type": "array", "items": {"type": "string"}},
+                "mode": {"type": "string", "enum": ["now", "smart_queue", "schedule", "draft"]},
+                "scheduled_at": {"type": "string"},
+                "title": {"type": "string"},
+                "caption": {"type": "string"},
+                "tags": {"type": "array", "items": {"type": "string"}},
+            },
+            "required": ["job_id", "clip_filename"],
+        },
+    },
+    {
+        "name": "list_publish_queue",
+        "title": "List Auto-Publish queue posts",
+        "description": "List recent queued, scheduled, published, or failed social posts.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string", "description": "Optional status filter (queued, scheduled, published, failed, draft)."},
+                "limit": {"type": "integer"},
+            },
+        },
+    },
 ]
 
 # Behaviour hints hosts use to decide what needs the user's confirmation; the
@@ -358,6 +419,10 @@ _ANNOTATIONS = {
     # Replaces the clip's current render with the new cut.
     "recut_clip": {"readOnlyHint": False, "destructiveHint": True, "openWorldHint": False},
     "publish_clip": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True},
+    "list_social_accounts": _READ,
+    "get_publish_setup": _READ,
+    "queue_publish": {"readOnlyHint": False, "destructiveHint": False, "openWorldHint": True},
+    "list_publish_queue": _READ,
 }
 for _tool in TOOLS:
     _tool["annotations"] = {"title": _tool["title"], **_ANNOTATIONS[_tool["name"]]}
@@ -595,6 +660,52 @@ async def _tool_publish_clip(client, args):
     return resp.json(), False
 
 
+async def _tool_list_social_accounts(client, args):
+    params = {}
+    if args.get("engine"):
+        params["engine"] = args["engine"]
+    if args.get("platform"):
+        params["platform"] = args["platform"]
+    resp = await client.get("/api/publish/accounts", params=params)
+    if resp.status_code >= 400:
+        return _api_error(resp), True
+    return resp.json(), False
+
+
+async def _tool_get_publish_setup(client, args):
+    resp = await client.get("/api/publish/settings")
+    if resp.status_code >= 400:
+        return _api_error(resp), True
+    return resp.json(), False
+
+
+async def _tool_queue_publish(client, args):
+    body = {
+        "job_id": args["job_id"],
+        "clip_filename": args["clip_filename"],
+        "mode": args.get("mode") or "smart_queue",
+    }
+    for k in ("connection_ids", "platforms", "scheduled_at", "title", "caption", "tags"):
+        if args.get(k) is not None:
+            body[k] = args[k]
+    resp = await _job_call(client, "POST", "/api/publish/queue", args["job_id"], json=body)
+    if resp.status_code >= 400:
+        return _api_error(resp), True
+    return resp.json(), False
+
+
+async def _tool_list_publish_queue(client, args):
+    params = {}
+    if args.get("status"):
+        params["status"] = args["status"]
+    if args.get("limit") is not None:
+        params["limit"] = int(args["limit"])
+    resp = await client.get("/api/publish/queue", params=params)
+    if resp.status_code >= 400:
+        return _api_error(resp), True
+    return resp.json(), False
+
+
 _TOOL_IMPLS = {
     "process_video": _tool_process_video,
     "create_upload": _tool_create_upload,
@@ -604,6 +715,10 @@ _TOOL_IMPLS = {
     "add_subtitles": _tool_add_subtitles,
     "recut_clip": _tool_recut_clip,
     "publish_clip": _tool_publish_clip,
+    "list_social_accounts": _tool_list_social_accounts,
+    "get_publish_setup": _tool_get_publish_setup,
+    "queue_publish": _tool_queue_publish,
+    "list_publish_queue": _tool_list_publish_queue,
 }
 
 

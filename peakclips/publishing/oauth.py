@@ -428,3 +428,100 @@ def sync_upload_post_connections(
             synced.append(row)
     return {"count": len(synced), "connections": synced}
 
+
+def test_upload_post_connection(
+    *,
+    api_key: Optional[str] = None,
+    db_path: Optional[str] = None,
+    transport: Optional[httpx.BaseTransport] = None,
+    owner_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Validate an Upload-Post API key and return available profiles & connected socials."""
+    cfg = get_publish_config(include_secrets=True, db_path=db_path, owner_id=owner_id)
+    key = _clean_secret(api_key) or str(cfg.get("upload_post_api_key") or "").strip()
+    if not key:
+        raise ValueError("Upload-Post API key is missing. Paste your API key first.")
+
+    with httpx.Client(timeout=20.0, transport=transport) as client:
+        resp = client.get(
+            "https://api.upload-post.com/api/uploadposts/users",
+            headers={"Authorization": f"Apikey {key}"},
+        )
+    if resp.status_code >= 400:
+        raise RuntimeError(f"Upload-Post API error ({resp.status_code}): {resp.text[:240]}")
+
+    body = resp.json() if resp.text.strip() else {}
+    raw_profiles = body.get("profiles") if isinstance(body, dict) else body
+    profiles: List[Dict[str, Any]] = []
+    if isinstance(raw_profiles, list):
+        for p in raw_profiles:
+            if not isinstance(p, dict) or not p.get("username"):
+                continue
+            socials = p.get("social_accounts") or {}
+            connected = [k for k, v in socials.items() if v] if isinstance(socials, dict) else []
+            profiles.append({"username": str(p["username"]), "connected": connected})
+    return {
+        "ok": True,
+        "profiles": profiles,
+        "active_profile": str(cfg.get("upload_post_user_id") or (profiles[0]["username"] if profiles else "default")),
+    }
+
+
+def get_upload_post_connect_url(
+    *,
+    profile: Optional[str] = None,
+    return_url: str = "/#app?tab=publish",
+    db_path: Optional[str] = None,
+    transport: Optional[httpx.BaseTransport] = None,
+    owner_id: Optional[str] = None,
+) -> Dict[str, Any]:
+    """Ensure the Upload-Post profile exists and generate a 1-click social linking URL."""
+    cfg = get_publish_config(include_secrets=True, db_path=db_path, owner_id=owner_id)
+    key = str(cfg.get("upload_post_api_key") or "").strip()
+    user_profile = str(profile or cfg.get("upload_post_user_id") or "default").strip() or "default"
+    if not key:
+        raise ValueError("Save your Upload-Post API Key first before connecting accounts.")
+
+    headers = {"Authorization": f"Apikey {key}", "Content-Type": "application/json"}
+    with httpx.Client(timeout=20.0, transport=transport) as client:
+        create_resp = client.post(
+            "https://api.upload-post.com/api/uploadposts/users",
+            headers=headers,
+            json={"username": user_profile},
+        )
+        if create_resp.status_code not in (200, 201, 409) and create_resp.status_code >= 400:
+            err_l = create_resp.text.lower()
+            if "exist" not in err_l and "already" not in err_l:
+                log.warning("Upload-Post profile pre-create returned %s: %s", create_resp.status_code, create_resp.text[:200])
+
+        origin = str(cfg.get("public_base_url") or "").strip().rstrip("/")
+        jwt_payload: Dict[str, Any] = {
+            "username": user_profile,
+            "connect_title": "Connect Your Social Accounts to Peakclips",
+            "connect_description": "Link YouTube, TikTok, Instagram, Facebook, Threads, LinkedIn, or Bluesky in one step.",
+            "platforms": list(social_platforms.PLATFORMS),
+            "showCalendar": True,
+        }
+        if origin:
+            jwt_payload["redirect_url"] = f"{origin}{return_url}"
+            jwt_payload["redirectButtonText"] = "Back to Peakclips"
+
+        jwt_resp = client.post(
+            "https://api.upload-post.com/api/uploadposts/users/generate-jwt",
+            headers=headers,
+            json=jwt_payload,
+        )
+
+    if jwt_resp.status_code < 400:
+        data = jwt_resp.json() if jwt_resp.text.strip() else {}
+        url = str(data.get("access_url") or data.get("url") or "").strip()
+        if url:
+            return {"url": url, "profile": user_profile, "fallback": False}
+
+    return {
+        "url": "https://app.upload-post.com/manage-profiles",
+        "profile": user_profile,
+        "fallback": True,
+        "note": "Opened Upload-Post Manage Profiles dashboard directly; link your channels there, then click Sync Upload-Post.",
+    }
+

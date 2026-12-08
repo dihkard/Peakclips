@@ -152,6 +152,13 @@ ENV NVIDIA_DRIVER_CAPABILITIES=compute,video,utility
 # Latest yt-dlp (nightly — it updates frequently) plus its helper plugin.
 RUN pip install --upgrade --pre --no-cache-dir --default-timeout=120 --retries=8 "yt-dlp[default]" bgutil-ytdlp-pot-provider
 
+# Cloudflare Quick Tunnel CLI (optional 1-click HTTPS for local Meta/TikTok OAuth;
+# placed late to preserve heavy Python/yt-dlp caches, degrades gracefully offline).
+RUN arch="$(uname -m)" && if [ "$arch" = "aarch64" ] || [ "$arch" = "arm64" ]; then cf_arch="arm64"; else cf_arch="amd64"; fi \
+ && (curl -fsSL --retry 2 "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-${cf_arch}" -o /usr/local/bin/cloudflared \
+     && chmod 0755 /usr/local/bin/cloudflared) \
+ || echo "WARNING: skipping cloudflared install (offline or unavailable)."
+
 # Copy application code
 COPY . .
 RUN sed -i 's/\r$//' /app/bin/* && chmod +x /app/bin/*

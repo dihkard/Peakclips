@@ -26,9 +26,42 @@ def _clean_secret_input(val: Any) -> str:
     return text
 
 
+def _first_header_token(value: Optional[str]) -> str:
+    return str(value or "").split(",", 1)[0].strip()
+
+
+def _is_internal_host(host: str) -> bool:
+    h = str(host or "").strip().lower()
+    if not h:
+        return True
+    name = h.split(":", 1)[0]
+    return name in {"backend", "peakclips-backend", "0.0.0.0"}
+
+
+def _browser_origin_fallback(request: Request) -> str:
+    for header in ("origin", "referer"):
+        raw = str(request.headers.get(header) or "").strip()
+        if not raw:
+            continue
+        parsed = urlparse(raw)
+        if parsed.scheme in ("http", "https") and parsed.netloc and not _is_internal_host(parsed.netloc):
+            return f"{parsed.scheme.lower()}://{parsed.netloc}".rstrip("/")
+    return ""
+
+
 def _request_origin(request: Request) -> str:
-    proto = request.headers.get("x-forwarded-proto") or request.url.scheme or "http"
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc
+    fwd_proto = _first_header_token(request.headers.get("x-forwarded-proto")).lower()
+    proto = fwd_proto if fwd_proto in ("http", "https") else (request.url.scheme or "http")
+    fwd_host = _first_header_token(request.headers.get("x-forwarded-host"))
+    if fwd_host and not _is_internal_host(fwd_host):
+        return f"{proto}://{fwd_host}".rstrip("/")
+    req_host = _first_header_token(request.headers.get("host"))
+    if req_host and not _is_internal_host(req_host):
+        return f"{proto}://{req_host}".rstrip("/")
+    browser_origin = _browser_origin_fallback(request)
+    if browser_origin:
+        return browser_origin
+    host = fwd_host or req_host or request.url.netloc
     return f"{proto}://{host}".rstrip("/")
 
 

@@ -20,6 +20,7 @@ from peakclips.core.paths import ROOT_DIR
 from peakclips.core.security import UnsafeURLError, validate_outbound_url
 import peakclips.publishing.accounts as social_accounts
 import peakclips.publishing.publisher as social_publisher
+import peakclips.publishing.tunnel as social_tunnel
 from peakclips.api.auth import (
     _billing_enabled,
     _request_origin,
@@ -67,6 +68,8 @@ def _filter_owned(rows: List[Dict[str, Any]], table: str, owner_id: Optional[str
 class PublishSettingsPayload(BaseModel):
     postiz_base_url: Optional[str] = None
     postiz_api_key: Optional[str] = None
+    upload_post_api_key: Optional[str] = None
+    upload_post_user_id: Optional[str] = None
     default_engine: Optional[str] = None
     public_base_url: Optional[str] = None
     webhook_url: Optional[str] = None
@@ -83,6 +86,16 @@ class PostizTestPayload(BaseModel):
 
 class PostizConnectUrlPayload(BaseModel):
     provider: str
+
+
+class UploadPostTestPayload(BaseModel):
+    api_key: Optional[str] = None
+    profile: Optional[str] = None
+
+
+class UploadPostConnectUrlPayload(BaseModel):
+    profile: Optional[str] = None
+    return_url: Optional[str] = "/#app?tab=publish"
 
 
 class InstantConnectPayload(BaseModel):
@@ -149,6 +162,12 @@ class BulkQueuePublishPayload(BaseModel):
     use_ai: bool = True
 
 
+def _tunnel_status_payload() -> Dict[str, Any]:
+    if _billing_enabled():
+        return {"available": False, "running": False, "url": "", "target": "", "error": ""}
+    return social_tunnel.get_tunnel_status()
+
+
 @router.get("/api/publish/settings")
 async def api_get_publish_settings(request: Request):
     owner_id = await require_studio_owner(request)
@@ -163,6 +182,7 @@ async def api_get_publish_settings(request: Request):
         **cfg,
         "connection_count": len(connections),
         "guides": guides,
+        "tunnel": _tunnel_status_payload(),
     }
 
 
@@ -175,7 +195,7 @@ async def api_save_publish_settings(payload: PublishSettingsPayload, request: Re
     except UnsafeURLError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     guides = social_accounts.get_connection_guides(_request_origin(request), owner_id=owner_id)
-    return {**updated, "guides": guides}
+    return {**updated, "guides": guides, "tunnel": _tunnel_status_payload()}
 
 
 @router.get("/api/publish/guides")
@@ -236,10 +256,78 @@ async def api_postiz_connect_url(payload: PostizConnectUrlPayload, request: Requ
             cfg.get("postiz_api_key") or "",
             cfg.get("postiz_base_url"),
         )
-        url = await asyncio.to_thread(client.get_connect_url, payload.provider)
+        raw_url = await asyncio.to_thread(client.get_connect_url, payload.provider)
+        url = social_accounts.validate_postiz_oauth_url(raw_url, payload.provider)
         return {"provider": payload.provider, "url": url}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/upload-post/test")
+async def api_test_upload_post(payload: UploadPostTestPayload, request: Request):
+    owner_id = await require_studio_owner(request)
+    if payload.api_key or payload.profile:
+        social_accounts.save_publish_config(
+            {
+                **({"upload_post_api_key": payload.api_key} if payload.api_key else {}),
+                **({"upload_post_user_id": payload.profile} if payload.profile else {}),
+            },
+            owner_id=owner_id,
+        )
+    try:
+        return await asyncio.to_thread(
+            social_accounts.test_upload_post_connection,
+            api_key=payload.api_key,
+            owner_id=owner_id,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/upload-post/connect-url")
+async def api_upload_post_connect_url(payload: UploadPostConnectUrlPayload, request: Request):
+    owner_id = await require_studio_owner(request)
+    safe_return = _safe_local_return_url(payload.return_url)
+    try:
+        return await asyncio.to_thread(
+            social_accounts.get_upload_post_connect_url,
+            profile=payload.profile,
+            return_url=safe_return,
+            owner_id=owner_id,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.get("/api/publish/tunnel/status")
+async def api_get_publish_tunnel_status(request: Request):
+    await require_studio_owner(request)
+    if _billing_enabled():
+        raise HTTPException(status_code=404, detail="Not available in managed mode")
+    return social_tunnel.get_tunnel_status()
+
+
+@router.post("/api/publish/tunnel/start")
+async def api_start_publish_tunnel(request: Request):
+    owner_id = await require_studio_owner(request)
+    if _billing_enabled():
+        raise HTTPException(status_code=404, detail="Not available in managed mode")
+    try:
+        res = await asyncio.to_thread(social_tunnel.start_quick_tunnel, owner_id=owner_id)
+        guides = social_accounts.get_connection_guides(_request_origin(request), owner_id=owner_id)
+        return {**res, "guides": guides}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/publish/tunnel/stop")
+async def api_stop_publish_tunnel(request: Request):
+    owner_id = await require_studio_owner(request)
+    if _billing_enabled():
+        raise HTTPException(status_code=404, detail="Not available in managed mode")
+    res = await asyncio.to_thread(social_tunnel.stop_quick_tunnel, owner_id=owner_id)
+    guides = social_accounts.get_connection_guides(_request_origin(request), owner_id=owner_id)
+    return {**res, "guides": guides}
 
 
 @router.get("/api/publish/accounts")

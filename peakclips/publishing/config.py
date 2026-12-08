@@ -260,6 +260,20 @@ def save_publish_config(
         merged_auto.update(patch["auto_publish"])
         current["auto_publish"] = merged_auto
 
+    if "upload_post_api_key" in patch and patch["upload_post_api_key"] is not None:
+        up_key = _clean_secret(patch["upload_post_api_key"])
+        if up_key and "••••" not in up_key and not owner_id:
+            s_keys = dict(peakclips_db.get_ai_setting("service_keys", {}, db_path=db_path) or {})
+            s_keys["upload_post"] = up_key
+            peakclips_db.set_ai_setting("service_keys", s_keys, db_path=db_path)
+    if "upload_post" in clear_fields and not owner_id:
+        s_keys = dict(peakclips_db.get_ai_setting("service_keys", {}, db_path=db_path) or {})
+        s_keys.pop("upload_post", None)
+        peakclips_db.set_ai_setting("service_keys", s_keys, db_path=db_path)
+    if patch.get("upload_post_user_id") is not None:
+        uid_key = peakclips_db.scoped_ai_key("upload_user_id", owner_id)
+        peakclips_db.set_ai_setting(uid_key, str(patch["upload_post_user_id"]).strip(), db_path=db_path)
+
     if isinstance(patch.get("oauth_apps"), dict):
         apps = dict(current.get("oauth_apps") or {})
         for app_key, app_patch in patch["oauth_apps"].items():

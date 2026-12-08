@@ -292,6 +292,47 @@ def build_postiz_settings(
     return settings
 
 
+_POSTIZ_PROVIDER_ENV_HINTS: Dict[str, str] = {
+    "youtube": "YOUTUBE_CLIENT_ID and YOUTUBE_CLIENT_SECRET (or GOOGLE_OAUTH_CLIENT_ID / GOOGLE_OAUTH_CLIENT_SECRET)",
+    "tiktok": "TIKTOK_CLIENT_ID and TIKTOK_CLIENT_SECRET (or TIKTOK_CLIENT_KEY / TIKTOK_CLIENT_SECRET)",
+    "instagram": "FACEBOOK_APP_ID and FACEBOOK_APP_SECRET (or META_APP_ID / META_APP_SECRET)",
+    "instagram-standalone": "INSTAGRAM_APP_ID and INSTAGRAM_APP_SECRET",
+    "facebook": "FACEBOOK_APP_ID and FACEBOOK_APP_SECRET (or META_APP_ID / META_APP_SECRET)",
+    "threads": "THREADS_APP_ID and THREADS_APP_SECRET (or META_APP_ID / META_APP_SECRET)",
+    "x": "X_API_KEY and X_API_SECRET",
+    "linkedin": "LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET",
+    "linkedin-page": "LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET",
+}
+
+
+def validate_postiz_oauth_url(url: str, provider: str) -> str:
+    """Reject broken Postiz OAuth URLs caused by unconfigured provider env vars (e.g. client_id=undefined)."""
+    from urllib.parse import parse_qs, urlparse
+
+    cleaned = str(url or "").strip()
+    if not cleaned:
+        raise PostizAPIError(f"Postiz returned an empty OAuth URL for '{provider}'.")
+
+    parsed = urlparse(cleaned)
+    params = parse_qs(parsed.query, keep_blank_values=True)
+    prov = str(provider or "").strip().lower()
+
+    for key in ("client_id", "client_key"):
+        if key in params:
+            val = str((params[key] or [""])[0] or "").strip()
+            if not val or val.lower() in ("undefined", "null", "none"):
+                hint = _POSTIZ_PROVIDER_ENV_HINTS.get(
+                    prov,
+                    f"{prov.upper()} client credentials",
+                )
+                raise PostizAPIError(
+                    f"Postiz is missing {hint} in `.env` (it generated `{key}={val or 'empty'}`). "
+                    f"Add those keys to `.env` and restart `docker compose -f docker-compose.yml -f docker-compose.postiz.yml up -d`, "
+                    f"OR use Upload-Post / Peakclips Direct OAuth2 with the HTTPS Quick Tunnel instead."
+                )
+    return cleaned
+
+
 def sync_postiz_connections(
     *,
     db_path: Optional[str] = None,

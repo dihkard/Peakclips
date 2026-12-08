@@ -81,6 +81,13 @@ export default function AutoPublishTab({
   const [oauthDrafts, setOauthDrafts] = useState({});
   const [savingOauth, setSavingOauth] = useState(false);
 
+  const [uploadPostKeyDraft, setUploadPostKeyDraft] = useState('');
+  const [uploadPostProfileDraft, setUploadPostProfileDraft] = useState('default');
+  const [testingUploadPost, setTestingUploadPost] = useState(false);
+  const [linkingUploadPost, setLinkingUploadPost] = useState(false);
+  const [uploadPostProfiles, setUploadPostProfiles] = useState([]);
+  const [tunnelBusy, setTunnelBusy] = useState(false);
+
   const [autoRule, setAutoRule] = useState({
     enabled: false,
     auto_open_studio: true,
@@ -202,6 +209,7 @@ export default function AutoPublishTab({
       ]);
       setSettings(sRes);
       setPostizUrl(sRes.postiz_base_url || 'http://localhost:4007/api/public/v1');
+      if (sRes.upload_post_user_id) setUploadPostProfileDraft(sRes.upload_post_user_id);
       if (sRes.auto_publish) setAutoRule((prev) => ({ ...prev, ...sRes.auto_publish }));
       setWebhookUrl(sRes.webhook_url || '');
       setPublicBaseUrl(sRes.public_base_url || '');
@@ -611,6 +619,95 @@ export default function AutoPublishTab({
     }
   };
 
+  const handleSaveAndTestUploadPost = async () => {
+    setTestingUploadPost(true);
+    setNotice({ kind: '', text: '' });
+    try {
+      const payload = {
+        upload_post_user_id: (uploadPostProfileDraft || 'default').trim() || 'default',
+      };
+      if (uploadPostKeyDraft.trim()) {
+        payload.upload_post_api_key = uploadPostKeyDraft.trim();
+      }
+      await apiJson('/api/publish/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      setUploadPostKeyDraft('');
+      const testRes = await apiJson('/api/publish/upload-post/test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: payload.upload_post_user_id }),
+      });
+      setUploadPostProfiles(testRes.profiles || []);
+      const syncRes = await apiJson('/api/publish/accounts/sync-upload-post', { method: 'POST' }).catch(() => ({ count: 0 }));
+      showMsg(
+        'ok',
+        `Upload-Post connected (${(testRes.profiles || []).length} profile(s), synced ${syncRes.count ?? 0} channel(s)).`
+      );
+      await loadAll();
+    } catch (err) {
+      showMsg('error', err?.message || 'Upload-Post connection check failed.');
+    } finally {
+      setTestingUploadPost(false);
+    }
+  };
+
+  const handleUploadPostConnect = async () => {
+    setLinkingUploadPost(true);
+    setNotice({ kind: '', text: '' });
+    try {
+      const prof = (uploadPostProfileDraft || settings?.upload_post_user_id || 'default').trim() || 'default';
+      await apiJson('/api/publish/settings', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          upload_post_user_id: prof,
+          ...(uploadPostKeyDraft.trim() ? { upload_post_api_key: uploadPostKeyDraft.trim() } : {}),
+        }),
+      });
+      setUploadPostKeyDraft('');
+      const res = await apiJson('/api/publish/upload-post/connect-url', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profile: prof, return_url: '/#app?tab=publish' }),
+      });
+      if (res.url) {
+        window.open(res.url, '_blank', 'noopener,noreferrer');
+        showMsg(
+          'ok',
+          res.note || `Opened Upload-Post social connect page for "${prof}". Authorize your channels there, then click Sync Upload-Post.`
+        );
+      }
+      await loadAll();
+    } catch (err) {
+      showMsg('error', err?.message || 'Could not open Upload-Post social connect page.');
+    } finally {
+      setLinkingUploadPost(false);
+    }
+  };
+
+  const handleToggleTunnel = async (start) => {
+    setTunnelBusy(true);
+    setNotice({ kind: '', text: '' });
+    try {
+      const res = await apiJson(`/api/publish/tunnel/${start ? 'start' : 'stop'}`, { method: 'POST' });
+      if (start && res.url) {
+        setPublicBaseUrl(res.url);
+        showMsg('ok', `HTTPS Quick Tunnel active: ${res.url}. Copy the updated Redirect URI into Meta / TikTok / Google.`);
+      } else {
+        setPublicBaseUrl('');
+        showMsg('ok', 'HTTPS Quick Tunnel stopped.');
+      }
+      await loadAll();
+    } catch (err) {
+      showMsg('error', err?.message || 'Could not change HTTPS tunnel state.');
+    } finally {
+      setTunnelBusy(false);
+    }
+  };
+
   const handleDisconnect = async (connId) => {
     try {
       await apiFetch(`/api/publish/accounts/${encodeURIComponent(connId)}`, { method: 'DELETE' });
@@ -868,6 +965,17 @@ export default function AutoPublishTab({
           savingOauth={savingOauth}
           handleSaveOauthApps={handleSaveOauthApps}
           handleStartDirectOauth={handleStartDirectOauth}
+          uploadPostKeyDraft={uploadPostKeyDraft}
+          setUploadPostKeyDraft={setUploadPostKeyDraft}
+          uploadPostProfileDraft={uploadPostProfileDraft}
+          setUploadPostProfileDraft={setUploadPostProfileDraft}
+          testingUploadPost={testingUploadPost}
+          linkingUploadPost={linkingUploadPost}
+          uploadPostProfiles={uploadPostProfiles}
+          handleSaveAndTestUploadPost={handleSaveAndTestUploadPost}
+          handleUploadPostConnect={handleUploadPostConnect}
+          tunnelBusy={tunnelBusy}
+          handleToggleTunnel={handleToggleTunnel}
         />
       )}
     </div>

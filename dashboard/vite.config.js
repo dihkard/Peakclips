@@ -30,18 +30,16 @@ export default defineConfig({
     },
   },
   server: {
-    allowedHosts: [
-      'peakclips.app',
-      'www.peakclips.app'
-    ],
+    allowedHosts: true,
     proxy: {
-      '/api': { target: backend, changeOrigin: true },
-      '/ws': { target: backend, ws: true, changeOrigin: true },
-      '/videos': { target: backend, changeOrigin: true },
-      '/thumbnails': { target: backend, changeOrigin: true },
-      '/gallery': { target: backend, changeOrigin: true },
-      '/video': { target: backend, changeOrigin: true },
-      '/render': { target: renderer, changeOrigin: true },
+      '/api': { target: backend, changeOrigin: true, xfwd: true },
+      '/mcp': { target: backend, changeOrigin: true, xfwd: true },
+      '/ws': { target: backend, ws: true, changeOrigin: true, xfwd: true },
+      '/videos': { target: backend, changeOrigin: true, xfwd: true },
+      '/thumbnails': { target: backend, changeOrigin: true, xfwd: true },
+      '/gallery': { target: backend, changeOrigin: true, xfwd: true },
+      '/video': { target: backend, changeOrigin: true, xfwd: true },
+      '/render': { target: renderer, changeOrigin: true, xfwd: true },
     }
   }
 })
