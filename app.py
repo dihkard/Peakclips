@@ -6445,11 +6445,8 @@ async def process_endpoint(
     if url:
         await _validate_source_url(url)
 
-    # Capture attestation context for legal record (IP + timestamp + UA)
+    # Capture attestation context for legal record (IP via Uvicorn trusted proxy middleware)
     client_ip = request.client.host if request.client else "unknown"
-    fwd = request.headers.get("x-forwarded-for")
-    if fwd:
-        client_ip = fwd.split(",")[0].strip()
     user_agent = request.headers.get("user-agent", "")
     attestation = {
         "acknowledged": True,

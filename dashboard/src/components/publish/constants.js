@@ -44,8 +44,12 @@ export function derivePostizWebUrl(apiUrl) {
   if (!raw) return 'http://localhost:4007';
   try {
     const parsed = new URL(raw);
+    // Docker-internal service name is unreachable from the host browser.
+    if (parsed.hostname === 'postiz') {
+      return 'http://localhost:4007';
+    }
     return parsed.origin;
-  } catch (_) {
+  } catch {
     return 'http://localhost:4007';
   }
 }

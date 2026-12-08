@@ -59,9 +59,11 @@ class LiveSessionRunner:
         output_root: Optional[str] = None,
         jobs_root: Optional[str] = None,
         segment_seconds: int = 4,
+        ai_config: Optional[Dict[str, Any]] = None,
     ) -> None:
         self.session_id = session_record["session_id"]
         self.record = dict(session_record)
+        self._ai_config = ai_config
         base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         self.output_root = os.path.abspath(output_root or os.path.join(base_dir, "output"))
         self.jobs_root = os.path.abspath(jobs_root or os.path.join(base_dir, "jobs"))
@@ -826,6 +828,7 @@ class LiveSessionRunner:
                         "hook_text": review.get("viral_hook_text") or "",
                         "description": review.get("context_summary") or "",
                     },
+                    owner_id=self.record.get("owner_id") or None,
                 )
                 if pub_res.get("enabled"):
                     self._emit_event({"type": "clip_auto_published", "clip_id": clip_id, "queued": pub_res.get("queued", 0)})
@@ -851,7 +854,7 @@ class LiveSessionRunner:
         duration: float,
         title_hint: str,
     ) -> Dict[str, Any]:
-        cfg = ai_router.resolve_runtime_config()
+        cfg = ai_router.resolve_runtime_config(config_override=self._ai_config)
         if ai_router.active(cfg) and (transcript_excerpt or chat_snap.get("top_messages")):
             creator_info = format_creator_context(self.creator_profile, self.record.get("content_focus", ""))
             prompt = (
@@ -901,6 +904,7 @@ class LiveStreamManager:
         jobs_root: Optional[str] = None,
         realtime_pacing: Optional[bool] = None,
         segment_seconds: int = 4,
+        ai_config: Optional[Dict[str, Any]] = None,
     ) -> Dict[str, Any]:
         sess = peakclips_db.create_live_session(payload)
         runner = LiveSessionRunner(
@@ -908,6 +912,7 @@ class LiveStreamManager:
             output_root=output_root,
             jobs_root=jobs_root,
             segment_seconds=segment_seconds,
+            ai_config=ai_config,
         )
         with self._lock:
             self._runners[sess["session_id"]] = runner

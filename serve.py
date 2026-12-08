@@ -22,8 +22,24 @@ import sys
 import time
 
 PORT = os.environ.get("PORT", "8000")
-UVICORN_COMMON = ["--proxy-headers", "--forwarded-allow-ips", "*",
-                  "--timeout-graceful-shutdown", "15"]
+_DEFAULT_TRUSTED_PROXIES = "127.0.0.1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+
+
+def _forwarded_allow_ips() -> str:
+    """Trusted reverse proxies allowed to supply X-Forwarded-* headers."""
+    return os.environ.get("FORWARDED_ALLOW_IPS", "").strip() or _DEFAULT_TRUSTED_PROXIES
+
+
+def _uvicorn_common(forwarded_allow_ips: str) -> list[str]:
+    return [
+        "--proxy-headers",
+        "--forwarded-allow-ips",
+        forwarded_allow_ips,
+        "--timeout-graceful-shutdown",
+        "15",
+    ]
+
+
 FRONT_STOP_SECONDS = 20
 # uvicorn's supervisor kills a worker that does not answer its ping within
 # this many seconds and starts another one, dropping that worker's requests.
@@ -41,7 +57,8 @@ def _workers() -> int:
 
 def _single():
     os.execvp(sys.executable, [sys.executable, "-m", "uvicorn", "app:app",
-                               "--host", "0.0.0.0", "--port", PORT, *UVICORN_COMMON])
+                               "--host", "0.0.0.0", "--port", PORT,
+                               *_uvicorn_common(_forwarded_allow_ips())])
 
 
 def main():
@@ -62,12 +79,13 @@ def main():
         pass
 
     engine = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "app:app", "--uds", socket_path, *UVICORN_COMMON],
+        [sys.executable, "-m", "uvicorn", "app:app", "--uds", socket_path,
+         *_uvicorn_common("*")],
         env={**os.environ, "API_ROLE": "engine"})
     fronts = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "front:app", "--host", "0.0.0.0", "--port", PORT,
          "--workers", str(workers), "--timeout-worker-healthcheck", FRONT_HEALTHCHECK_SECONDS,
-         *UVICORN_COMMON],
+         *_uvicorn_common(_forwarded_allow_ips())],
         env={**os.environ, "API_ROLE": "front"})
     print(f"🚦 API split: engine pid {engine.pid} on {socket_path}, "
           f"{workers} front processes (pid {fronts.pid}) on :{PORT}", flush=True)

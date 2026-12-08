@@ -14,6 +14,7 @@ Handles:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import hashlib
 import hmac
 import json
@@ -27,6 +28,8 @@ from typing import Any, Dict, Iterable, List, Optional, Sequence, Tuple
 import httpx
 
 import peakclips.core.db as peakclips_db
+from peakclips.core.security import validate_outbound_url
+import peakclips.core.ssrf as ssrf_guard
 import peakclips.publishing.accounts as social_accounts
 import peakclips.publishing.platforms as social_platforms
 import peakclips.ai.viral_copy as viral_copy
@@ -363,12 +366,19 @@ def send_global_automation_webhook(
     *,
     db_path: Optional[str] = None,
     transport: Optional[httpx.BaseTransport] = None,
+    owner_id: Optional[str] = None,
 ) -> bool:
     """Fire configured global automation webhook if webhook_url is set."""
-    cfg = social_accounts.get_publish_config(include_secrets=True, db_path=db_path)
+    cfg = social_accounts.get_publish_config(include_secrets=True, db_path=db_path, owner_id=owner_id)
     url = str(cfg.get("webhook_url") or "").strip()
     if not url:
         return False
+    billing_mode = os.environ.get("BILLING_ENABLED", "").strip() == "1"
+    validate_outbound_url(
+        url,
+        allow_localhost=not billing_mode,
+        verify_dns=(transport is None and billing_mode),
+    )
     secret = str(cfg.get("webhook_secret") or "").strip()
     body = {
         "event": event_name,
@@ -381,8 +391,10 @@ def send_global_automation_webhook(
         sig = hmac.new(secret.encode("utf-8"), raw_bytes, hashlib.sha256).hexdigest()
         headers["X-Peakclips-Signature"] = f"sha256={sig}"
     try:
-        with httpx.Client(timeout=15.0, transport=transport) as client:
-            resp = client.post(url, headers=headers, content=raw_bytes)
+        ctx = ssrf_guard.guarded() if (transport is None and billing_mode) else contextlib.nullcontext()
+        with ctx:
+            with httpx.Client(timeout=15.0, transport=transport) as client:
+                resp = client.post(url, headers=headers, content=raw_bytes)
         return resp.status_code < 400
     except Exception as exc:
         log.warning("Global publish webhook delivery failed: %s", exc)
@@ -395,8 +407,16 @@ def _select_connections(
     platforms: Optional[Sequence[str]] = None,
     engine: Optional[str] = None,
     db_path: Optional[str] = None,
+    owner_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
+    billing_mode = os.environ.get("BILLING_ENABLED", "").strip() == "1"
     all_conns = peakclips_db.list_social_connections(include_secrets=False, db_path=db_path)
+    if owner_id:
+        owned_ids = peakclips_db.list_owned_ids("social_connections", owner_id, db_path=db_path)
+        all_conns = [c for c in all_conns if c["id"] in owned_ids]
+    elif billing_mode:
+        # Never expose or trigger connections across tenants on an unowned job.
+        return []
     active = [c for c in all_conns if c.get("status") == "connected"]
     if connection_ids:
         wanted = {str(cid).strip() for cid in connection_ids if str(cid).strip()}
@@ -518,13 +538,30 @@ def handle_job_auto_publish(
     live_clip: Optional[Dict[str, Any]] = None,
     db_path: Optional[str] = None,
     transport: Optional[httpx.BaseTransport] = None,
+    owner_id: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Automatic post-render hook called when a clip job finishes or a live clip completes.
     Never raises to the outer pipeline so render completion always stays safe.
     """
     job_data = dict(job or {})
-    global_cfg = social_accounts.get_publish_config(include_secrets=True, db_path=db_path)
+    billing_mode = os.environ.get("BILLING_ENABLED", "").strip() == "1"
+    resolved_owner: Optional[str] = str(owner_id).strip() if owner_id else None
+    if not resolved_owner:
+        raw_job_owner = job_data.get("user_id") if job_data.get("user_id") is not None else job_data.get("owner_id")
+        if raw_job_owner is not None and str(raw_job_owner).strip():
+            resolved_owner = str(raw_job_owner).strip()
+    if not resolved_owner and billing_mode and job_id:
+        table_name = "live_sessions" if job_id.startswith("live_") else "jobs_index"
+        rec_key = job_id[5:] if table_name == "live_sessions" else job_id
+        resolved_owner = peakclips_db.get_record_owner(table_name, rec_key, db_path=db_path) or None
+
+    cfg_owner = resolved_owner if billing_mode else (resolved_owner or None)
+    global_cfg = social_accounts.get_publish_config(
+        include_secrets=True,
+        db_path=db_path,
+        owner_id=cfg_owner or ("__unowned__" if billing_mode else None),
+    )
     global_rule = dict(global_cfg.get("auto_publish") or {})
     job_rule = dict(auto_cfg or job_data.get("auto_publish") or {})
 
@@ -572,6 +609,7 @@ def handle_job_auto_publish(
         platforms=merged.get("platforms") or None,
         engine=merged.get("engine") or None,
         db_path=db_path,
+        owner_id=resolved_owner,
     )
 
     mode = str(merged.get("mode") or "now").strip().lower()
@@ -613,6 +651,7 @@ def handle_job_auto_publish(
                 dispatch_immediate=(mode in ("now", "draft")),
                 db_path=db_path,
                 transport=transport,
+                owner_id=resolved_owner,
             )
             all_posts.extend(posts)
         enriched_summaries.append(
@@ -635,6 +674,7 @@ def handle_job_auto_publish(
             },
             db_path=db_path,
             transport=transport,
+            owner_id=resolved_owner or ("__unowned__" if billing_mode else None),
         )
 
     logs = job_data.get("logs")

@@ -29,8 +29,12 @@ async def auto_publish_job_finished(job_id: str, job: Any) -> None:
     try:
         import peakclips.publishing.publisher as social_publisher
 
+        owner = str(job["user_id"]) if job.get("user_id") is not None else None
         summary = await asyncio.to_thread(
-            social_publisher.handle_job_auto_publish, job_id, job
+            social_publisher.handle_job_auto_publish,
+            job_id,
+            job,
+            owner_id=owner,
         )
         if summary.get("enabled"):
             peakclips_db.upsert_job_record(

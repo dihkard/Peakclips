@@ -52,10 +52,17 @@ class PostizClient:
         transport: Optional[httpx.BaseTransport] = None,
         async_transport: Optional[httpx.AsyncBaseTransport] = None,
     ):
+        from urllib.parse import urlparse
+
         self.api_key = _clean_secret(api_key)
         normalized = normalize_postiz_base_url(base_url)
         internal_override = (os.environ.get("POSTIZ_INTERNAL_URL") or "").strip().rstrip("/")
-        if internal_override and ("localhost:4007" in normalized or "127.0.0.1:4007" in normalized):
+        parsed_norm = urlparse(normalized)
+        is_local_postiz = (
+            (parsed_norm.hostname or "").lower() in ("localhost", "127.0.0.1")
+            and parsed_norm.port == 4007
+        )
+        if internal_override and is_local_postiz:
             normalized = normalize_postiz_base_url(internal_override)
         allow_loc = os.environ.get("BILLING_ENABLED", "").strip() != "1"
         security_utils.validate_outbound_url(

@@ -4,9 +4,9 @@ Zero dependencies by design so `peakclips` starts instantly and talks directly
 to the same REST API used by Peakclips Studio and the MCP server.
 
 Auth and target come from the environment:
-  PEAKCLIPS_API_KEY   optional bearer API key (fallback: PEAKCLIPS_API_KEY)
+  PEAKCLIPS_API_KEY   optional bearer API key
   PEAKCLIPS_API_URL   defaults to http://localhost:8000 for local self-hosted
-                     usage (fallback: PEAKCLIPS_API_URL)
+                     usage
 """
 
 import argparse
@@ -22,16 +22,12 @@ POLL_SECONDS = 10
 
 
 def _base():
-    return (
-        os.environ.get("PEAKCLIPS_API_URL")
-        or os.environ.get("PEAKCLIPS_API_URL")
-        or DEFAULT_API
-    ).rstrip("/")
+    return (os.environ.get("PEAKCLIPS_API_URL") or DEFAULT_API).rstrip("/")
 
 
 def _request(method, path, body=None):
     headers = {"Accept": "application/json"}
-    key = os.environ.get("PEAKCLIPS_API_KEY") or os.environ.get("PEAKCLIPS_API_KEY")
+    key = os.environ.get("PEAKCLIPS_API_KEY")
     if key:
         headers["Authorization"] = f"Bearer {key}"
     data = None

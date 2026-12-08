@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import hmac
 import json
@@ -19,6 +20,7 @@ import httpx
 
 import peakclips.core.db as peakclips_db
 from peakclips.core.security import validate_outbound_url
+import peakclips.core.ssrf as ssrf_guard
 import peakclips.publishing.platforms as social_platforms
 from peakclips.publishing.config import (
     INSTANT_PLATFORMS,
@@ -69,6 +71,13 @@ def connect_instant_channel(
     account_name = str(payload.get("account_name") or "").strip()
     allow_localhost = os.environ.get("BILLING_ENABLED", "").strip() != "1"
     owner_suffix = f"_{owner_id[:8]}" if owner_id else ""
+    custom_id = str(payload.get("id") or "").strip()
+    if custom_id and owner_id:
+        existing_row = peakclips_db.get_social_connection(custom_id, include_secrets=False, db_path=db_path)
+        if existing_row:
+            existing_owner = peakclips_db.get_record_owner("social_connections", custom_id, db_path=db_path)
+            if existing_owner != owner_id:
+                raise PermissionError("Connection not found")
 
     if platform == "bluesky":
         identifier = str(payload.get("identifier") or payload.get("handle") or "").strip().lstrip("@")
@@ -395,49 +404,57 @@ def publish_direct_to_connection(
         pds_url = str(creds.get("pds_url") or "https://bsky.social").rstrip("/")
         if not identifier or not app_password:
             raise RuntimeError("Bluesky connection missing App Password credentials.")
+        billing_mode = os.environ.get("BILLING_ENABLED", "").strip() == "1"
+        validate_outbound_url(
+            pds_url,
+            allow_localhost=not billing_mode,
+            verify_dns=(transport is None and billing_mode),
+        )
         text = caption[:300]
-        with httpx.Client(timeout=120.0, transport=transport) as client:
-            sess_resp = client.post(
-                f"{pds_url}/xrpc/com.atproto.server.createSession",
-                json={"identifier": identifier, "password": app_password},
-            )
-            if sess_resp.status_code >= 400:
-                raise RuntimeError(f"Bluesky session error: {sess_resp.text[:250]}")
-            sess = sess_resp.json()
-            jwt = str(sess.get("accessJwt") or "")
-            did = str(sess.get("did") or creds.get("did") or "")
+        ctx = ssrf_guard.guarded() if (transport is None and billing_mode) else contextlib.nullcontext()
+        with ctx:
+            with httpx.Client(timeout=120.0, transport=transport) as client:
+                sess_resp = client.post(
+                    f"{pds_url}/xrpc/com.atproto.server.createSession",
+                    json={"identifier": identifier, "password": app_password},
+                )
+                if sess_resp.status_code >= 400:
+                    raise RuntimeError(f"Bluesky session error: {sess_resp.text[:250]}")
+                sess = sess_resp.json()
+                jwt = str(sess.get("accessJwt") or "")
+                did = str(sess.get("did") or creds.get("did") or "")
 
-            embed = None
-            if video_path and Path(video_path).is_file() and Path(video_path).stat().st_size <= 50 * 1024 * 1024:
-                with open(video_path, "rb") as fh:
-                    blob_resp = client.post(
-                        f"{pds_url}/xrpc/com.atproto.repo.uploadBlob",
-                        headers={"Authorization": f"Bearer {jwt}", "Content-Type": "video/mp4"},
-                        content=fh.read(),
-                    )
-                if blob_resp.status_code < 400 and isinstance(blob_resp.json().get("blob"), dict):
-                    embed = {
-                        "$type": "app.bsky.embed.video",
-                        "video": blob_resp.json()["blob"],
-                        "aspectRatio": {"width": 9, "height": 16},
-                    }
+                embed = None
+                if video_path and Path(video_path).is_file() and Path(video_path).stat().st_size <= 50 * 1024 * 1024:
+                    with open(video_path, "rb") as fh:
+                        blob_resp = client.post(
+                            f"{pds_url}/xrpc/com.atproto.repo.uploadBlob",
+                            headers={"Authorization": f"Bearer {jwt}", "Content-Type": "video/mp4"},
+                            content=fh.read(),
+                        )
+                    if blob_resp.status_code < 400 and isinstance(blob_resp.json().get("blob"), dict):
+                        embed = {
+                            "$type": "app.bsky.embed.video",
+                            "video": blob_resp.json()["blob"],
+                            "aspectRatio": {"width": 9, "height": 16},
+                        }
 
-            record: Dict[str, Any] = {
-                "$type": "app.bsky.feed.post",
-                "text": text,
-                "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
-            }
-            facets = _parse_bluesky_facets(text)
-            if facets:
-                record["facets"] = facets
-            if embed:
-                record["embed"] = embed
+                record: Dict[str, Any] = {
+                    "$type": "app.bsky.feed.post",
+                    "text": text,
+                    "createdAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+                }
+                facets = _parse_bluesky_facets(text)
+                if facets:
+                    record["facets"] = facets
+                if embed:
+                    record["embed"] = embed
 
-            post_resp = client.post(
-                f"{pds_url}/xrpc/com.atproto.repo.createRecord",
-                headers={"Authorization": f"Bearer {jwt}"},
-                json={"repo": did, "collection": "app.bsky.feed.post", "record": record},
-            )
+                post_resp = client.post(
+                    f"{pds_url}/xrpc/com.atproto.repo.createRecord",
+                    headers={"Authorization": f"Bearer {jwt}"},
+                    json={"repo": did, "collection": "app.bsky.feed.post", "record": record},
+                )
         if post_resp.status_code >= 400:
             raise RuntimeError(f"Bluesky createRecord failed ({post_resp.status_code}): {post_resp.text[:250]}")
         pdata = post_resp.json()
@@ -445,6 +462,12 @@ def publish_direct_to_connection(
 
     if plat == "webhook":
         target_url = str(creds.get("target_url") or "").strip()
+        billing_mode = os.environ.get("BILLING_ENABLED", "").strip() == "1"
+        validate_outbound_url(
+            target_url,
+            allow_localhost=not billing_mode,
+            verify_dns=(transport is None and billing_mode),
+        )
         secret = str(creds.get("secret") or "").strip()
         body = {
             "event": "peakclips.clip.publish",
@@ -461,8 +484,10 @@ def publish_direct_to_connection(
         if secret:
             sig = hmac.new(secret.encode("utf-8"), raw_bytes, hashlib.sha256).hexdigest()
             headers["X-Peakclips-Signature"] = f"sha256={sig}"
-        with httpx.Client(timeout=20.0, transport=transport) as client:
-            resp = client.post(target_url, headers=headers, content=raw_bytes)
+        ctx = ssrf_guard.guarded() if (transport is None and billing_mode) else contextlib.nullcontext()
+        with ctx:
+            with httpx.Client(timeout=20.0, transport=transport) as client:
+                resp = client.post(target_url, headers=headers, content=raw_bytes)
         if resp.status_code >= 400:
             raise RuntimeError(f"Webhook returned HTTP {resp.status_code}: {resp.text[:200]}")
         return {"platform": "webhook", "remote_id": str(resp.status_code), "response": {"status": resp.status_code}}

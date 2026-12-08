@@ -91,13 +91,8 @@ async def api_start_live_session(payload: LiveStartPayload, request: Request):
                 if not low.startswith(("rtmp://", "rtmps://")):
                     raise HTTPException(status_code=400, detail=str(exc))
     mgr = get_live_manager()
-    # Apply active AI router headers to env briefly if user provided keys via headers.
-    headers_cfg = ai_router.resolve_runtime_config(headers=dict(request.headers))
-    if headers_cfg.get("api_keys"):
-        for pid, val in headers_cfg["api_keys"].items():
-            env_k = ai_router.PROVIDERS[pid]["env_key"]
-            if val and not os.environ.get(env_k):
-                os.environ[env_k] = val
+    # Resolve request-scoped AI headers without mutating process-global os.environ.
+    headers_cfg = None if _billing_enabled() else ai_router.resolve_runtime_config(headers=dict(request.headers))
 
     data = payload.model_dump()
     if owner_id:
@@ -108,7 +103,11 @@ async def api_start_live_session(payload: LiveStartPayload, request: Request):
         "realtime_pacing": payload.realtime_pacing,
     }
     try:
-        session = mgr.start_session(data, realtime_pacing=payload.realtime_pacing)
+        session = mgr.start_session(
+            data,
+            realtime_pacing=payload.realtime_pacing,
+            ai_config=headers_cfg,
+        )
         if owner_id and isinstance(session, dict) and session.get("session_id"):
             peakclips_db.set_record_owner("live_sessions", session["session_id"], owner_id)
     except Exception as exc:

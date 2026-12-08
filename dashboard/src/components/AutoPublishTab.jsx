@@ -266,6 +266,7 @@ export default function AutoPublishTab({
 
   useEffect(() => {
     const onMsg = (ev) => {
+      if (ev.origin !== window.location.origin) return;
       if (ev?.data?.type === 'peakclips_oauth_done') {
         showMsg('ok', `Linked ${ev.data.account || ev.data.platform} via Direct OAuth.`);
         loadAll();
@@ -442,7 +443,13 @@ export default function AutoPublishTab({
         }),
       });
       setCheckedClipIds([]);
-      showMsg('ok', `Queued ${res.post_count} social post(s) across ${res.clip_count} clip(s) cleanly.`);
+      const bulkPosts = res.posts || [];
+      const failedBulk = bulkPosts.filter((p) => p.status === 'failed');
+      if (failedBulk.length > 0) {
+        showMsg('error', `${bulkPosts.length - failedBulk.length} queued, ${failedBulk.length} failed: ${failedBulk[0].last_error}`);
+      } else {
+        showMsg('ok', `Queued ${res.post_count} social post(s) across ${res.clip_count} clip(s) cleanly.`);
+      }
       await loadAll();
     } catch (err) {
       showMsg('error', err?.message || 'Bulk publish failed.');

@@ -4,6 +4,27 @@ import { selectComposition, renderMedia } from "@remotion/renderer";
 import { getBundleLocation } from "./bundle.js";
 import { renderJobs } from "./server.js";
 
+/**
+ * Resolve a pre-installed Chromium/Chrome executable from env or standard Linux paths
+ * so Docker containers do not try to download Chrome Headless Shell at runtime.
+ */
+export function resolveBrowserExecutable(): string | null {
+  const candidates = [
+    process.env.REMOTION_BROWSER_EXECUTABLE,
+    process.env.PUPPETEER_EXECUTABLE_PATH,
+    "/usr/bin/chromium",
+    "/usr/bin/chromium-browser",
+    "/usr/bin/google-chrome",
+  ];
+  for (const candidate of candidates) {
+    const cleaned = candidate?.trim();
+    if (cleaned && fs.existsSync(cleaned)) {
+      return cleaned;
+    }
+  }
+  return null;
+}
+
 export interface RenderParams {
   renderId: string;
   jobId: string;
@@ -42,12 +63,14 @@ export async function executeRender(params: RenderParams): Promise<void> {
     );
 
     const bundleLocation = getBundleLocation();
+    const browserExecutable = resolveBrowserExecutable();
 
     // Select the composition with the provided input props
     const composition = await selectComposition({
       serveUrl: bundleLocation,
       id: "ShortVideo",
       inputProps: props,
+      ...(browserExecutable ? { browserExecutable } : {}),
     });
 
     // Determine output directory and file path
@@ -71,6 +94,7 @@ export async function executeRender(params: RenderParams): Promise<void> {
       codec: "h264",
       crf: 22,
       outputLocation,
+      ...(browserExecutable ? { browserExecutable } : {}),
       onProgress: ({ progress }) => {
         const percent = Math.round(progress * 100);
         job.progress = percent;

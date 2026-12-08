@@ -8,7 +8,7 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
@@ -34,6 +34,17 @@ router = APIRouter()
 
 def _output_root() -> Path:
     return Path(os.environ.get("OUTPUT_DIR") or os.path.join(ROOT_DIR, "output")).resolve()
+
+
+def _safe_local_return_url(raw_url: Optional[str]) -> str:
+    """Restrict post-OAuth redirects strictly to same-origin relative paths."""
+    candidate = str(raw_url or "").strip()
+    if not candidate or not candidate.startswith("/") or candidate.startswith(("//", "/\\")):
+        return "/#app?tab=publish"
+    parsed = urlparse(candidate)
+    if parsed.scheme or parsed.netloc:
+        return "/#app?tab=publish"
+    return candidate
 
 
 def _assert_safe_clip_path(raw_path: str) -> str:
@@ -265,6 +276,8 @@ async def api_list_publish_accounts(
 @router.post("/api/publish/accounts/connect-instant")
 async def api_connect_instant_channel(payload: InstantConnectPayload, request: Request):
     owner_id = await require_studio_owner(request)
+    if payload.id:
+        validate_safe_id(payload.id, "connection_id")
     try:
         conn = await asyncio.to_thread(
             social_accounts.connect_instant_channel,
@@ -272,6 +285,8 @@ async def api_connect_instant_channel(payload: InstantConnectPayload, request: R
             owner_id=owner_id,
         )
         return {"connection": conn}
+    except PermissionError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
@@ -307,11 +322,12 @@ async def api_start_direct_oauth(
     redirect: int = 0,
 ):
     owner_id = await require_studio_owner(request)
+    safe_return = _safe_local_return_url(return_url)
     try:
         data = social_accounts.start_direct_oauth(
             platform,
             base_origin=_request_origin(request),
-            return_url=return_url,
+            return_url=safe_return,
             owner_id=owner_id,
         )
     except ValueError as exc:
@@ -366,15 +382,16 @@ async def api_complete_direct_oauth(
     plat_esc = json.dumps(conn.get("platform") or platform)
     acct_esc = json.dumps(conn.get("account_name") or "")
     target_url = f"/?connected={quote(str(conn.get('platform') or platform))}&account={quote(str(conn.get('account_name') or ''))}#app"
-    if return_url and return_url.startswith("/"):
-        target_url = return_url
+    safe_ret = _safe_local_return_url(return_url)
+    if safe_ret != "/#app?tab=publish" or return_url == "/#app?tab=publish":
+        target_url = safe_ret
     target_json = json.dumps(target_url)
     return HTMLResponse(
         "<!doctype html><html><body style='background:#0a0a0b;color:#ededed;font-family:sans-serif;padding:32px'>"
         f"<h3>Connected {html.escape(str(conn.get('account_name') or platform))}</h3>"
         "<p>You can close this window or wait to be redirected back to Peakclips...</p>"
         "<script>"
-        f"try{{if(window.opener&&!window.opener.closed){{window.opener.postMessage({{type:'peakclips_oauth_done',platform:{plat_esc},account:{acct_esc}}},'*');window.close();}}else{{window.location.replace({target_json});}}}}catch(e){{window.location.replace({target_json});}}"
+        f"try{{if(window.opener&&!window.opener.closed){{window.opener.postMessage({{type:'peakclips_oauth_done',platform:{plat_esc},account:{acct_esc}}},window.location.origin);window.close();}}else{{window.location.replace({target_json});}}}}catch(e){{window.location.replace({target_json});}}"
         "</script></body></html>"
     )
 
@@ -666,7 +683,7 @@ async def api_delete_publish_post(post_id: str, request: Request):
     validate_safe_id(post_id, "post_id")
     if owner_id is not None and peakclips_db.get_record_owner("publish_queue", post_id) != owner_id:
         raise HTTPException(status_code=404, detail="Queue item not found")
-    deleted = peakclips_db.delete_social_connection if False else peakclips_db.delete_publish_post(post_id)
+    deleted = peakclips_db.delete_publish_post(post_id)
     if not deleted:
         raise HTTPException(status_code=404, detail="Queue item not found")
     return {"deleted": True}
